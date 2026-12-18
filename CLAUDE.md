@@ -29,6 +29,9 @@ uv sync --locked && uv run ruff check . && uv run ruff format --check . && uv ru
 - `mypy` is strict for every module except upstream's, which `pyproject.toml` lists under
   `[[tool.mypy.overrides]]` with `ignore_errors` (about 230 strict errors, mostly missing
   annotations). New modules are strict; never add one to that list.
+- Async tests run on anyio's pytest plugin, never pytest-asyncio (it is not installed). A test
+  module with `async def test_...` starts with `pytestmark = pytest.mark.anyio`; without it
+  pytest fails the test. `tests/conftest.py` provides `anyio_backend`, as in the siblings.
 - A test skipped because a tool is missing is not a pass. The shared tier checks
   (`test_every_tool_has_a_tier` and `test_costly_tools_have_confirm_text` in
   `tests/test_authorization.py`) read `romm_mcp.server.mcp`: the server with every `allow_*` switch
