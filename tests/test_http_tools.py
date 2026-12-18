@@ -31,6 +31,9 @@ from mcp.client.streamable_http import streamable_http_client
 from romm_mcp import cli, remote, secrets
 from romm_mcp.server import Settings, build_parser, create_http_app
 
+# Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
+pytestmark = pytest.mark.anyio
+
 TEAM = "example.cloudflareaccess.com"
 AUD = "romm-aud"
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
