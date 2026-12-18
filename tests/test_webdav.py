@@ -9,6 +9,9 @@ from mcp.server.mcpserver.exceptions import ToolError
 from romm_mcp.api import APIRequest, FullAPI
 from romm_mcp.catalog import Catalog, Operation
 
+# Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
+pytestmark = pytest.mark.anyio
+
 DAV = "/api/sync/retroarch/{file_path}"
 
 

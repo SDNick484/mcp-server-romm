@@ -1,40 +1,88 @@
 name: CI
 
 on:
-  pull_request:
   push:
     branches: [main]
+  pull_request:
+  # Weekly, for the shared-drift job's --latest check (below). A schedule runs the
+  # whole workflow, so the other jobs also catch a dependency release that breaks us.
+  schedule:
+    - cron: "0 8 * * 1"  # Mondays 8:00
+      timezone: America/Los_Angeles  # 8 a.m. Pacific all year, across daylight saving
+  workflow_dispatch:  # a "Run workflow" button: also runs the --latest check
 
+# The token gets nothing it doesn't need: these jobs only read the checkout.
 permissions:
   contents: read
 
+# One run per branch and event. A push to a PR branch cancels that PR's previous run; pushes to main
+# and the weekly schedule queue instead, so a merge can't cancel the schedule's --latest check.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Actions are pinned to a commit, not a tag: a tag can be moved. The comment is the version the SHA
+# was taken from; Dependabot (.github/dependabot.yml) bumps both together.
 
 jobs:
-  verify:
+  # The verification gate in CLAUDE.md, on every supported Python. uv installs exactly what uv.lock
+  # says (--locked fails if pyproject.toml and the lock disagree).
+  test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
-        python: ['3.12', '3.14']
+        python-version: ["3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
-          version: '0.12.23'
-          python-version: ${{ matrix.python }}
+          version: "0.12.23"
+          python-version: ${{ matrix.python-version }}
           enable-cache: true
       - run: uv sync --locked
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync mypy
       - run: uv run --no-sync pytest
       - run: uv build --no-sources
 
+  # Known vulnerabilities in the runtime dependencies, checked against the advisory database. The audited
+  # environment is a fresh venv with the locked runtime dependencies only (no dev group, not the project
+  # itself, which isn't on PyPI to look up), so the dev tools are not part of what is scanned. pip-audit
+  # comes from the dev group (pinned by uv.lock) and runs from the project's own venv, scanning only the
+  # runtime venv with --path. The scan fails on any advisory, and nothing is ignored: an entry needs its
+  # advisory id and a reason here. The weekly schedule runs every job, so an advisory published against an
+  # unchanged tree fails on the next Monday.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.23"
+          python-version: "3.13"
+          enable-cache: true
+      - name: Install the runtime dependencies in a fresh venv
+        run: |
+          UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/runtime" uv sync --locked --no-dev --no-install-project
+          echo "RUNTIME_SITE=$("$RUNNER_TEMP/runtime/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')" >>"$GITHUB_ENV"
+      - name: Install pip-audit in the project's venv
+        run: uv sync --locked
+      - name: Scan the runtime dependencies
+        run: uv run --no-sync pip-audit --path "$RUNTIME_SITE" --progress-spinner off
+
+  # Upstream's container check, kept until deploy/docker/ replaces it: the image builds, runs as a
+  # non-root user on a read-only filesystem, answers /healthz, and refuses an unauthenticated MCP request.
   image:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,19 +93,19 @@ jobs:
           context: .
           push: false
           load: true
-          tags: romm-mcp:ci
+          tags: mcp-server-romm:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Verify restricted container health and HTTP authentication
         run: |
-          docker run -d --name romm-mcp --read-only --cap-drop ALL \
+          docker run -d --name mcp-server-romm --read-only --cap-drop ALL \
             --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=16m \
             -p 127.0.0.1:8080:8080 \
             -e ROMM_URL=http://127.0.0.1:9999 -e ROMM_TOKEN=ci-upstream-token \
             -e MCP_AUTH_TOKEN=ci-mcp-token-at-least-32-characters \
             -e MCP_ALLOWED_HOSTS=localhost,localhost:8080 \
-            romm-mcp:ci
-          trap 'docker logs romm-mcp; docker rm -f romm-mcp' EXIT
+            mcp-server-romm:ci
+          trap 'docker logs mcp-server-romm; docker rm -f mcp-server-romm' EXIT
           for attempt in $(seq 1 30); do
             if curl --silent --fail http://localhost:8080/healthz; then break; fi
             sleep 1
@@ -65,5 +113,14 @@ jobs:
           curl --silent --fail http://localhost:8080/healthz
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
             -X POST http://localhost:8080/mcp)" = 401
-          test "$(docker exec romm-mcp id -u)" = 1000
-          docker run --rm --read-only romm-mcp:ci --help
+          test "$(docker exec mcp-server-romm id -u)" = 1000
+          docker run --rm --read-only mcp-server-romm:ci --help
+
+  # The files shared with the sibling servers (shared.lock lists the source; scripts/sync_shared.py
+  # and the modules and tests it writes) must match mcp-server-shared, the source of truth. On pushes
+  # and PRs: at the locked commit, so a copy edited here fails, and a PR is never judged on changes
+  # made elsewhere. On the schedule (or a manual run): also against mcp-server-shared main, so falling
+  # behind fails. The job itself lives in mcp-server-shared (.github/workflows/shared-drift.yml): it
+  # runs this repo's own scripts/sync_shared.py, so the check is the one this repo's lock pins.
+  shared-drift:
+    uses: SDNick484/mcp-server-shared/.github/workflows/shared-drift.yml@5f9b824fb1ab1f5e8db1196980125355d5293a5a # v0.1.1

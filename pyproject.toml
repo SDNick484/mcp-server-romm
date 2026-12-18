@@ -1,9 +1,23 @@
 [project]
-name = "romm-mcp"
-version = "0.3.0"
-description = "A compact, typed RomM MCP server for stdio and Streamable HTTP"
+name = "mcp-server-romm"
+dynamic = ["version"]  # from romm_mcp.__version__ (below)
+description = "MCP server for a self-hosted RomM library: compact library tools plus the full RomM API, over stdio or Streamable HTTP"
+readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Nicholas E. Andrade" }, { name = "romm-mcp contributors" }]
+keywords = ["mcp", "mcp-server", "romm", "retro-gaming", "rom-manager"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Games/Entertainment",
+]
 dependencies = [
     "mcp==2.3.0",
     "httpx>=0.28.1,<1",
@@ -12,24 +26,108 @@ dependencies = [
     "pydantic>=2.11,<3",
     "uvicorn>=0.35,<1",
     "python-socketio[asyncio-client]>=5.14,<6",
+    "pyjwt[crypto]>=2.10,<3",  # verifying Cloudflare Access assertions (shared remote.py)
 ]
 
+[project.urls]
+Homepage = "https://github.com/SDNick484/mcp-server-romm"
+Issues = "https://github.com/SDNick484/mcp-server-romm/issues"
+Changelog = "https://github.com/SDNick484/mcp-server-romm/blob/main/CHANGELOG.md"
+Upstream = "https://github.com/sharkusmanch/romm-mcp"
+
 [project.scripts]
-romm-mcp = "romm_mcp.server:main"
+mcp-server-romm = "romm_mcp.cli:main"
+romm-mcp = "romm_mcp.server:main"  # upstream's name, kept for existing configurations
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "src/romm_mcp/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/romm_mcp"]  # the distribution name no longer matches the package name
+
 [dependency-groups]
-dev = ["pytest>=8,<10", "pytest-asyncio>=1,<2", "ruff>=0.12,<1"]
+# ruff and mypy are pinned exactly, as in the siblings: a new release arrives as its own update,
+# never as a failure in an unrelated pull request.
+dev = [
+    "pytest>=8,<10",
+    "anyio>=4",          # every async test runs on anyio's pytest plugin (tests/conftest.py)
+    "httpx2",            # the shared transport tests' HTTP client
+    "hypothesis>=6",     # the shared property tests (skipped without it)
+    "ruff==0.17.8",
+    "mypy==2.5.0",
+    "pip-audit>=2.10",   # the CI audit job
+]
 
 [tool.pytest.ini_options]
-asyncio_mode = "auto"
 testpaths = ["tests"]
 
 [tool.ruff]
-line-length = 100
+line-length = 100  # upstream's; the formatter keeps upstream's code as it is
+src = ["src", "tests"]
+# Newer ruff also formats Python inside Markdown; the docs' snippets are illustrations, laid out by hand.
+extend-exclude = ["*.md"]
+
+[tool.ruff.format]
+# Shared with the sibling servers and checked byte for byte by `scripts/sync_shared.py --check`;
+# mcp-server-shared formats them (at the siblings' 120 columns), so formatting them here would
+# only make them differ.
+exclude = [
+    "scripts/sync_shared.py",
+    "src/romm_mcp/remote.py",
+    "src/romm_mcp/logsafe.py",
+    "src/romm_mcp/tasks.py",
+    "tests/test_remote.py",
+    "tests/test_authorization.py",
+    "tests/test_logsafe.py",
+    "tests/test_tasks.py",
+]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP"]
+# Upstream's rules plus W and B, which upstream's code already passes. The siblings also select SIM;
+# it would rewrite upstream code (six places), which makes upstream merges harder, so it stays off.
+select = ["E", "W", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 120  # the siblings' limit, which the shared files are written to
+
+[tool.ruff.lint.per-file-ignores]
+# The shared files follow the siblings' settings (120 columns, Python 3.11): import wrapping (I001) and
+# PEP 695 generics (UP047) are the only places those differ from this repo's. Everything else applies.
+"scripts/sync_shared.py" = ["I001", "UP047"]
+"src/romm_mcp/remote.py" = ["I001", "UP047"]
+"src/romm_mcp/logsafe.py" = ["I001", "UP047"]
+"src/romm_mcp/tasks.py" = ["I001", "UP047"]
+"tests/test_remote.py" = ["I001", "UP047"]
+"tests/test_authorization.py" = ["I001", "UP047"]
+"tests/test_logsafe.py" = ["I001", "UP047"]
+"tests/test_tasks.py" = ["I001", "UP047"]
+
+[tool.mypy]
+files = ["src"]
+strict = true
+
+# Upstream's modules (docs/UPSTREAM.md) were written without type checking: under strict mypy they
+# have about 230 errors, mostly missing annotations. Annotating them all would make every upstream
+# merge conflict, so their errors are not reported; mypy still reads them for the types other
+# modules use. Every other module, new or shared, is checked strictly. Take a module off this list
+# once it passes.
+[[tool.mypy.overrides]]
+module = [
+    "romm_mcp.api",
+    "romm_mcp.artifacts",
+    "romm_mcp.catalog",
+    "romm_mcp.client",
+    "romm_mcp.models",
+    "romm_mcp.server",
+    "romm_mcp.sockets",
+    "romm_mcp.webdav",
+]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = ["socketio", "socketio.*", "jsonschema", "jsonschema.*"]  # no type information shipped
+ignore_missing_imports = true

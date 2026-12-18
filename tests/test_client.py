@@ -7,6 +7,9 @@ from mcp.server.mcpserver.exceptions import ToolError
 from romm_mcp.client import RomMClient
 from romm_mcp.models import ProgressChanges
 
+# Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
+pytestmark = pytest.mark.anyio
+
 
 def make_client(handler):
     return RomMClient(

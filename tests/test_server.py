@@ -3,6 +3,9 @@ from starlette.testclient import TestClient
 
 from romm_mcp.server import Settings, create_http_app, create_server
 
+# Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
+pytestmark = pytest.mark.anyio
+
 
 def settings(**kwargs):
     return Settings(

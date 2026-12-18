@@ -8,16 +8,16 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-install-project --no-editable
 COPY src ./src
-COPY LICENSE ./LICENSE
+COPY LICENSE README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
 FROM ${PYTHON_IMAGE} AS runtime
 ARG VERSION
 ARG VCS_REF
-LABEL org.opencontainers.image.title="romm-mcp" \
+LABEL org.opencontainers.image.title="mcp-server-romm" \
       org.opencontainers.image.description="Compact RomM tools over stdio and Streamable HTTP" \
-      org.opencontainers.image.source="https://github.com/sharkusmanch/romm-mcp" \
+      org.opencontainers.image.source="https://github.com/SDNick484/mcp-server-romm" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}"

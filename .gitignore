@@ -6,3 +6,5 @@ __pycache__/
 dist/
 .env
 .superpowers/
+.mypy_cache/
+.hypothesis/

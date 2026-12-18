@@ -1,12 +1,59 @@
-# RomM MCP
+# mcp-server-romm
 
-A token-efficient MCP server for a self-hosted RomM library. Runs locally over
-**stdio** or as an authenticated **Streamable HTTP** service. Covers the complete OpenAPI HTTP surface in RomM **5.3.1 and 5.4.0**,
-plus the hidden **5.4 WebDAV routes** and **13 callable Socket.IO events**, with explicit
-operator switches for writes, files, administration, authentication, tasks, and
-realtime connections. All switches default to **false**.
+An [MCP](https://modelcontextprotocol.io) server for a self-hosted [RomM](https://github.com/rommapp/romm)
+library: find platforms and games, read and curate collections, track play progress, and reach the
+rest of RomM's API, from Claude Code, Claude Desktop, or any MCP client. It runs locally over
+**stdio** or as an authenticated **Streamable HTTP** service. It covers the complete OpenAPI HTTP
+surface of RomM **5.3.1 and 5.4.0**, plus the hidden **5.4 WebDAV routes** and **13 callable
+Socket.IO events**, with explicit operator switches for writes, files, administration,
+authentication, tasks, and realtime connections. All switches default to **false**.
 
-## Tools and discovery
+It is built on [romm-mcp](https://github.com/sharkusmanch/romm-mcp) by its contributors (MIT),
+imported with its full history so upstream fixes can be merged later; see [Upstream](#upstream).
+It is also a sibling of [mcp-server-misterfpga](https://github.com/SDNick484/mcp-server-misterfpga)
+and [mcp-server-batocera](https://github.com/SDNick484/mcp-server-batocera), with the same
+conventions, sharing code with them through
+[mcp-server-shared](https://github.com/SDNick484/mcp-server-shared).
+
+**Status:** not yet published to PyPI. Tested against recorded RomM 5.3.1 and 5.4.0 schemas and
+fake servers, not a live instance. HTTP still uses upstream's static bearer token; the siblings'
+Cloudflare Access transport is planned.
+
+## Install
+
+Python 3.12 or newer and [uv](https://docs.astral.sh/uv/):
+
+```sh
+git clone https://github.com/SDNick484/mcp-server-romm.git && cd mcp-server-romm
+uv sync --locked --no-dev
+export ROMM_URL=https://romm.example.com
+export ROMM_TOKEN=YOUR_ROMM_CLIENT_TOKEN
+uv run --no-sync mcp-server-romm --version
+```
+
+`mcp-server-romm` with no command is `mcp-server-romm serve` (stdio); `python -m romm_mcp` runs
+the same command line, and upstream's `romm-mcp` command still works. To enable compact
+mutations, add `ROMM_ALLOW_WRITES=true`. Enable additional category switches only for the
+operations you intend to use ([Environment and authorization](#environment-and-authorization)).
+
+## Use it from Claude
+
+```sh
+claude mcp add romm -e ROMM_URL=https://romm.example.com -e ROMM_TOKEN=YOUR_ROMM_CLIENT_TOKEN \
+  -- /path/to/mcp-server-romm/.venv/bin/mcp-server-romm serve      # Claude Code, stdio
+```
+
+For Claude Desktop, add it to `claude_desktop_config.json` under `mcpServers` with the same
+command and environment. Credentials belong in a secret manager or protected environment, never
+in committed client configuration.
+
+For upstream's HTTP mode, Claude Code supports a project-local HTTP server with a `headersHelper`
+returning an Authorization JSON object; Codex supports project `.codex/config.toml` with
+`http_headers_helper`. Use a helper reading a protected token file, or the clients'
+environment-backed header options. See [Claude MCP configuration](https://code.claude.com/docs/en/mcp)
+and [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+
+## Tools
 
 The server advertises **10 tools by default**, or **14 with writes enabled**.
 HTTP operations are discovered on demand from the configured RomM OpenAPI schema,
@@ -186,73 +233,14 @@ can update device/asset records. PUT, DELETE and MOVE require destructive access
 ROM-library GET redirects are returned without following them; use the regular
 ROM content endpoint to retrieve those bytes. Upstream user roles and scopes still apply.
 
-## Run locally
-
-Install Python 3.12+ and [uv](https://docs.astral.sh/uv/), then:
-
-```sh
-git clone https://github.com/sharkusmanch/romm-mcp.git
-cd romm-mcp
-uv sync --locked
-export ROMM_URL=https://romm.example.com
-export ROMM_TOKEN=YOUR_ROMM_CLIENT_TOKEN
-uv run romm-mcp --transport stdio
-```
-
-To enable compact mutations, add `ROMM_ALLOW_WRITES=true`. Enable additional
-category switches only for the operations you intend to use.
-
-## HTTP / containers
-
-```sh
-export MCP_AUTH_TOKEN=YOUR_SEPARATE_RANDOM_TOKEN_AT_LEAST_32_CHARACTERS
-export MCP_ALLOWED_HOSTS=localhost:8080,127.0.0.1:8080
-uv run romm-mcp --transport http --host 127.0.0.1 --port 8080
-
-# Published multiarchitecture image (HTTP on port 8080 by default):
-docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=80m \
-  -p 127.0.0.1:8080:8080 \
-  -e ROMM_URL -e ROMM_TOKEN -e MCP_AUTH_TOKEN -e MCP_ALLOWED_HOSTS \
-  ghcr.io/sharkusmanch/romm-mcp:v0.3.0
-
-# Container as a local stdio server:
-docker run --rm -i --read-only --tmpfs /tmp:rw,nosuid,nodev,size=80m \
-  -e ROMM_URL -e ROMM_TOKEN \
-  ghcr.io/sharkusmanch/romm-mcp:v0.3.0 --transport stdio
-```
-
-Pass the desired `ROMM_ALLOW_*` variables into the container explicitly with `-e`.
-Connect to `/mcp` using `Authorization: Bearer <MCP_AUTH_TOKEN>`. Static bearer
-access is not a complete OAuth authorization server; TLS termination belongs at
-your reverse proxy. HTTP refuses startup without at least 32 non-whitespace ASCII
-token characters. The incoming MCP token is never forwarded to RomM.
-
-`MCP_ALLOWED_HOSTS` is a comma-separated Host allowlist, including ports when used.
-Defaults permit loopback hosts on any port. Requests with an Origin header are
-rejected unless it appears in `MCP_ALLOWED_ORIGINS`; native MCP clients normally
-send no Origin. `/healthz` provides unauthenticated process liveness only.
-`MCP_TRANSPORT`, `MCP_HOST`, and `MCP_PORT` are supported; CLI flags win. Native
-execution defaults to stdio; HTTP binds loopback unless overridden. The image runs
-as UID/GID 1000 and requires no database, persistent volume, or Kubernetes access.
-
-## Client configuration
-
-Claude Code supports a project-local HTTP server with a `headersHelper` returning
-an Authorization JSON object; Codex supports project `.codex/config.toml` with
-`http_headers_helper`. Use a helper reading a protected token file, or the clients'
-environment-backed header options. See [Claude MCP configuration](https://code.claude.com/docs/en/mcp)
-and [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
-For stdio, use command `uv`, args `run --directory /path/to/romm-mcp romm-mcp
---transport stdio`, and provide RomM credentials/switches through the environment.
-
 ## Writes and errors
 
 The three compact mutation tools independently read back their writes. Membership
 changes use atomic endpoints and preserve other members; progress changes include
 only supplied fields. Progress statuses are `incomplete`, `finished`,
 `completed_100`, `retired`, or `never_playing`; `backlogged` and `now_playing` are
-separate flags. `status: null` clears status. Ratings/difficulty range 0–10;
-completion ranges 0–100. Private collection names are checked per owner to reduce
+separate flags. `status: null` clears status. Ratings/difficulty range 0 to 10;
+completion ranges 0 to 100. Private collection names are checked per owner to reduce
 accidental duplicates.
 
 Removing collection membership requires writes; deleting the collection itself also
@@ -266,42 +254,87 @@ retrying. Concurrent outside edits can race compact readback because those RomM
 calls lack ETag preconditions. Redirects are reported without being followed.
 RomM content is untrusted data and must not be treated as instructions.
 
-## Development and releases
+## Remote access: stdio, or HTTP with a bearer token
+
+Today's HTTP mode is upstream's: a static bearer token in front of Streamable HTTP.
+
+```sh
+export MCP_AUTH_TOKEN=YOUR_SEPARATE_RANDOM_TOKEN_AT_LEAST_32_CHARACTERS
+export MCP_ALLOWED_HOSTS=localhost:8080,127.0.0.1:8080
+uv run --no-sync mcp-server-romm serve --transport http --host 127.0.0.1 --port 8080
+```
+
+Connect to `/mcp` using `Authorization: Bearer <MCP_AUTH_TOKEN>`. Static bearer
+access is not a complete OAuth authorization server; TLS termination belongs at
+your reverse proxy. HTTP refuses startup without at least 32 non-whitespace ASCII
+token characters. The incoming MCP token is never forwarded to RomM.
+
+`MCP_ALLOWED_HOSTS` is a comma-separated Host allowlist, including ports when used.
+Defaults permit loopback hosts on any port. Requests with an Origin header are
+rejected unless it appears in `MCP_ALLOWED_ORIGINS`; native MCP clients normally
+send no Origin. `/healthz` provides unauthenticated process liveness only.
+`MCP_TRANSPORT`, `MCP_HOST`, and `MCP_PORT` are supported; CLI flags win. Native
+execution defaults to stdio; HTTP binds loopback unless overridden.
+
+The siblings' remote access (Streamable HTTP behind Cloudflare Tunnel and Cloudflare Access,
+verified on every request by the shared `remote.py`) is planned next; this section will change
+with it.
+
+### In a container (optional)
+
+Build the image from this repository (HTTP on port 8080 by default):
+
+```sh
+docker build -t mcp-server-romm .
+docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=80m \
+  -p 127.0.0.1:8080:8080 \
+  -e ROMM_URL -e ROMM_TOKEN -e MCP_AUTH_TOKEN -e MCP_ALLOWED_HOSTS \
+  mcp-server-romm
+
+# Container as a local stdio server:
+docker run --rm -i --read-only --tmpfs /tmp:rw,nosuid,nodev,size=80m \
+  -e ROMM_URL -e ROMM_TOKEN \
+  mcp-server-romm --transport stdio
+```
+
+Pass the desired `ROMM_ALLOW_*` variables into the container explicitly with `-e`.
+The image runs as UID/GID 1000 and requires no database, persistent volume, or
+Kubernetes access.
+
+## Development
 
 ```sh
 uv sync --locked
-uv run ruff check .
-uv run ruff format --check .
-uv run pytest
-uv build --no-sources
+uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+uv run python scripts/sync_shared.py --check
 ```
+
+That is the verification gate ([CLAUDE.md](CLAUDE.md)); CI runs it on Python 3.12, 3.13, and
+3.14, along with a dependency audit and upstream's container check.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the details and the release steps.
 
 Tests cover real SDK clients over stdio and TCP HTTP, authentication/Host/Origin,
 compact write verification, complete operation discovery, request serialization,
 additive gates, bounded output/transfers, adversarial artifact cleanup, and sockets.
-CI tests Python 3.12 and 3.14 and builds/runs the restricted container. Release tags
-must match the package version. Tags publish amd64/arm64 images, per-platform
-BuildKit SBOMs, GitHub-signed provenance as OCI referrers, and attested Python archives.
 
-```sh
-gh attestation verify oci://ghcr.io/sharkusmanch/romm-mcp:v0.3.0 \
-  --repo sharkusmanch/romm-mcp
-```
+## Shared code
 
-Dependency updates use the hosted [Renovate GitHub App](https://github.com/apps/renovate).
-Grant that app access to this repository using its
-[installation settings](https://docs.renovatebot.com/getting-started/installing-onboarding/).
-The repository does not need a Renovate Actions workflow or PAT secret.
+`scripts/sync_shared.py`, `src/romm_mcp/remote.py`, `logsafe.py`, `tasks.py`, and their tests
+come from [mcp-server-shared](https://github.com/SDNick484/mcp-server-shared), pinned by
+`shared.lock`. Don't edit them here: change them there, then
+`uv run python scripts/sync_shared.py --update`. CI's `shared-drift` job fails on a copy that
+differs.
 
-[Renovate configuration](renovate.json) uses recommended defaults, pins GitHub
-Actions and Docker digests, refreshes `uv.lock` weekly before 04:00 Monday UTC,
-and disables automerge. Native managers cover the Dockerfile's Python `ARG` and uv
-`COPY --from`, the setup-uv workflow version, and Python dependencies/lockfile; no
-custom regex manager is needed. See official [Dockerfile support](https://docs.renovatebot.com/modules/manager/dockerfile/),
-[GitHub Actions inputs](https://docs.renovatebot.com/modules/manager/github-actions/#updating-with-values-in-github-actions),
-and [PEP 621 lockfile support](https://docs.renovatebot.com/modules/manager/pep621/).
+## Upstream
 
-See [research and sources](docs/research.md) and the current
-[full API design](docs/full-api-design.md). The original [design](docs/design.md)
-and [implementation plan](docs/plan.md) describe the superseded v0.1.0 scope.
-Licensed under MIT.
+This server started as [sharkusmanch/romm-mcp](https://github.com/sharkusmanch/romm-mcp), whose
+design, tools, and tests it keeps; thanks to its contributors. [docs/UPSTREAM.md](docs/UPSTREAM.md)
+records the imported commit and how upstream changes are merged. These documents are upstream's
+own history: [research and sources](docs/research.md), the
+[full API design](docs/full-api-design.md), and the original [design](docs/design.md) and
+[implementation plan](docs/plan.md), which describe upstream's superseded v0.1.0 scope. This
+project's plan is [docs/plans/2026-12-17-mcp-server-romm.md](docs/plans/2026-12-17-mcp-server-romm.md).
+
+## License
+
+MIT, as upstream: [LICENSE](LICENSE) keeps upstream's copyright notice and adds this project's.
