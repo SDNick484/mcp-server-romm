@@ -4,7 +4,7 @@ An [MCP](https://modelcontextprotocol.io) server for a self-hosted [RomM](https:
 library: find platforms and games, read and curate collections, track play progress, and reach the
 rest of RomM's API, from Claude Code, Claude Desktop, or any MCP client. It runs locally over
 **stdio** or as an authenticated **Streamable HTTP** service. It covers the complete OpenAPI HTTP
-surface of RomM **5.3.1 and 5.4.0**, plus the hidden **5.4 WebDAV routes** and **13 callable
+surface of RomM **5.3.1, 5.4.0, and 5.5.2**, plus the hidden **5.4 WebDAV routes** and **13 callable
 Socket.IO events**, with explicit operator switches for writes, files, administration,
 authentication, tasks, and realtime connections. All switches default to **false**.
 
@@ -15,8 +15,8 @@ and [mcp-server-batocera](https://github.com/SDNick484/mcp-server-batocera), wit
 conventions, sharing code with them through
 [mcp-server-shared](https://github.com/SDNick484/mcp-server-shared).
 
-**Status:** not yet published to PyPI. Tested against recorded RomM 5.3.1 and 5.4.0 schemas and
-fake servers, not a live instance. HTTP still uses upstream's static bearer token; the siblings'
+**Status:** not yet published to PyPI. Tested against recorded RomM 5.3.1, 5.4.0, and 5.5.2 schemas
+(5.5.2 as its full OpenAPI document) and fake servers, not a live instance. HTTP still uses upstream's static bearer token; the siblings'
 Cloudflare Access transport is planned.
 
 ## Install
