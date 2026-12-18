@@ -18,7 +18,7 @@ conventions, sharing code with them through
 **Status:** not yet published to PyPI. Tested against recorded RomM 5.3.1, 5.4.0, and 5.5.2 schemas
 (5.5.2 as its full OpenAPI document) and fake servers, not a live instance. HTTP runs behind
 Cloudflare Access like the siblings', and secrets can come from files and are redacted from results
-and logs; the OpenRC service layout is planned.
+and logs, and the OpenRC service layout is in `deploy/` ([Run it as a service](#run-it-as-a-service-alpine-openrc)).
 
 ## Install
 
@@ -36,6 +36,42 @@ uv run --no-sync mcp-server-romm --version
 the same command line, and upstream's `romm-mcp` command still works. To enable compact
 mutations, add `ROMM_ALLOW_WRITES=true`. Enable additional category switches only for the
 operations you intend to use ([Environment and authorization](#environment-and-authorization)).
+
+## Run it as a service (Alpine, OpenRC)
+
+`deploy/alpine/install.sh` installs the HTTP server as an OpenRC service on Alpine (for example a
+Proxmox LXC), the same way as its siblings. As root, from a checkout (or with no argument, from
+`git+https://github.com/SDNick484/mcp-server-romm` pinned to main's current commit):
+
+```sh
+sh deploy/alpine/install.sh              # or: sh deploy/alpine/install.sh /path/to/checkout
+vim /etc/mcp-server-romm/env             # set ROMM_URL and ROMM_TOKEN (or ROMM_TOKEN_FILE)
+rc-update add mcp-server-romm default && rc-service mcp-server-romm start
+curl -fsS http://127.0.0.1:8719/healthz
+```
+
+It never asks a question, so the same command is the upgrade: re-running it replaces the code and
+the init script and **keeps** `/etc/mcp-server-romm/env` and everything under
+`/var/lib/mcp-server-romm`.
+
+| Path | What | Owner and mode |
+|---|---|---|
+| `/opt/mcp-server-romm/venv`, `run.sh`, `COMMIT` | the code, the service command, the installed commit | `root`, 0755 / 0755 / 0644 |
+| `/etc/mcp-server-romm/env` | every `ROMM_*`, `MCP_*`, and `CF_ACCESS_*` setting (from `deploy/alpine/env.example`) | `root:mcp-romm`, 0640 |
+| `/var/lib/mcp-server-romm/` | the service user's home; `transfer/` is `ROMM_TRANSFER_DIRECTORY` | `mcp-romm`, 0700 |
+| `/var/log/mcp-server-romm/server.log` | the service log | `mcp-romm`, 0750 |
+| `/etc/init.d/mcp-server-romm` | the OpenRC script, supervised and respawned | `root`, 0755 |
+
+The service runs as `mcp-romm`, never as root, with every `ROMM_ALLOW_*` switch off until you turn
+one on in the env file. `run.sh` starts `python -m romm_mcp serve --http`, never the venv's console
+script, so a release built in one place runs from another. It listens on `127.0.0.1:8719/romm/mcp`;
+to publish it, set `MCP_PUBLIC_HOSTS`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, and
+`MCP_ALLOWED_EMAILS` in the env file as in [Remote access](#remote-access-stdio-or-http-behind-cloudflare-access).
+`/healthz` and `/romm/mcp/healthz` report the installed commit. `ROMM_TRANSFER_DIRECTORY` must be an
+existing directory the service user can write, which this layout supplies.
+
+`deploy/app.toml` and `deploy/release/` let [ha-deploy](https://github.com/SDNick484/ha-deploy)
+deploy every green merge to main; CI rehearses that, and the install, in throwaway Alpine containers.
 
 ## Use it from Claude
 
@@ -430,10 +466,11 @@ cap become the MCP SDK's defaults (sessions, event-stream responses, and a 4 MiB
 
 ### In a container (optional)
 
-Build the image from this repository (HTTP on port 8719):
+Build the image from this repository (HTTP on port 8719; the Dockerfile is `deploy/docker/Dockerfile`,
+and `deploy/docker/docker-compose.yml` runs it on the host network beside cloudflared):
 
 ```sh
-docker build -t mcp-server-romm .
+docker build -f deploy/docker/Dockerfile -t mcp-server-romm .
 docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=80m \
   -p 127.0.0.1:8719:8719 \
   -e ROMM_URL -e ROMM_TOKEN -e CF_ACCESS_TEAM_DOMAIN -e CF_ACCESS_AUD -e MCP_ALLOWED_EMAILS \
@@ -442,8 +479,8 @@ docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=80m \
 
 # Container as a local stdio server:
 docker run --rm -i --read-only --tmpfs /tmp:rw,nosuid,nodev,size=80m \
-  -e ROMM_URL -e ROMM_TOKEN --entrypoint romm-mcp \
-  mcp-server-romm
+  -e ROMM_URL -e ROMM_TOKEN --entrypoint python \
+  mcp-server-romm -m romm_mcp
 ```
 
 A published port arrives on the container's own interface, not its loopback, so the image listens

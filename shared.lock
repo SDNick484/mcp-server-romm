@@ -6,4 +6,4 @@
 repo = "SDNick484/mcp-server-shared"
 commit = "28f18b3156d33379412b5ce3a375779ffee124e8"
 package = "romm_mcp"
-exclude = ["ratelimit", "registry", "lookup", "tools", "feedback", "deploy"]
+exclude = ["ratelimit", "registry", "lookup", "tools", "feedback"]
