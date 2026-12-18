@@ -9,6 +9,9 @@ PyPI as `mcp-server-romm` yet.
 
 ### Added
 
+- `docs/SYNC-ON-STOP.md`: the decision on syncing when a game stops (a Home Assistant automation
+  calling `device_sync`, not an MQTT subscriber here), with the service-token tier cost and a
+  generic example.
 - The OpenRC deploy layout of the sibling servers, in `deploy/`: `alpine/install.sh` (service user
   `mcp-romm`, code in `/opt/mcp-server-romm`, settings in `/etc/mcp-server-romm/env`, data in
   `/var/lib/mcp-server-romm`; a rerun upgrades and keeps both), the init script, `run.sh`,
