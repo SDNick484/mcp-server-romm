@@ -16,6 +16,9 @@ from mcp.server.mcpserver.exceptions import ToolError
 from romm_mcp import logsafe, secrets
 from romm_mcp.server import Settings, create_server
 
+# Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
+pytestmark = pytest.mark.anyio
+
 TOKEN = "rmm_0123456789abcdef0123456789abcdef"
 COOKIE = "session-cookie-value-9f8e7d6c"
 PASSWORD = "p@ss/w0rd&more=1"
