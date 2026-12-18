@@ -4,7 +4,12 @@ Adding, removing, or renaming a tool changes this file, the README's tool table,
 together (CLAUDE.md, "A new tool").
 """
 
+import pytest
+
 from romm_mcp.server import Settings, create_server
+
+# Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
+pytestmark = pytest.mark.anyio
 
 READ_TOOLS = {
     "list_platforms",
