@@ -24,7 +24,8 @@ PREFIX=/opt/mcp-server-romm
 ETC=/etc/mcp-server-romm
 STATE=/var/lib/mcp-server-romm
 STEP='pytest on musl'
-"$PREFIX/venv/bin/pip" install --quiet "/src[dev]"
+# The dev tools are a PEP 735 dependency group, not an extra: pip >= 25.1 installs it (install.sh upgraded pip).
+"$PREFIX/venv/bin/pip" install --quiet "/src" --group /src/pyproject.toml:dev
 STEP_LOG=/tmp/pytest.log
 cd /src
 "$PREFIX/venv/bin/pytest" -q -p no:cacheprovider -rf >"$STEP_LOG" 2>&1 || { cat "$STEP_LOG"; false; }

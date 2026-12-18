@@ -18,6 +18,8 @@ services:
     security_opt: ["no-new-privileges:true"]
     tmpfs:
       - /tmp:rw,nosuid,nodev,size=80m
+      # ROMM_TRANSFER_DIRECTORY (set by the image): temporary artifact storage, gone on restart.
+      - /data/transfer:rw,nosuid,nodev,size=80m,uid=1000,gid=1000,mode=0700
     # Flags win over the environment, so the image's `--bind 0.0.0.0` has to go.
     command: ["serve", "--http"]
     environment:

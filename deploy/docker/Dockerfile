@@ -33,6 +33,12 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN groupadd --gid 1000 app && useradd --uid 1000 --gid 1000 --no-create-home app
+# ROMM_TRANSFER_DIRECTORY must be an existing directory the container's user can write, or the
+# artifact store fails at startup. It is a VOLUME so a --read-only container still gets a writable
+# one (an anonymous volume copies this directory's owner), and it holds only temporary artifacts.
+RUN mkdir -p /data/transfer && chown 1000:1000 /data/transfer && chmod 0700 /data/transfer
+ENV ROMM_TRANSFER_DIRECTORY=/data/transfer
+VOLUME /data/transfer
 COPY --from=build /app/.venv /app/.venv
 COPY LICENSE /app/LICENSE
 USER 1000:1000
