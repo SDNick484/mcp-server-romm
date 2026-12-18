@@ -9,6 +9,15 @@ PyPI as `mcp-server-romm` yet.
 
 ### Added
 
+- The OpenRC deploy layout of the sibling servers, in `deploy/`: `alpine/install.sh` (service user
+  `mcp-romm`, code in `/opt/mcp-server-romm`, settings in `/etc/mcp-server-romm/env`, data in
+  `/var/lib/mcp-server-romm`; a rerun upgrades and keeps both), the init script, `run.sh`,
+  `env.example` (every `ROMM_*`, `MCP_*`, and `CF_ACCESS_*` variable, every switch off), the shared
+  `commit.sh`, `app.toml` and `release/` for ha-deploy, and `docker/`. The README gains the install
+  section. CI adds the `alpine`, `release`, and `docker` jobs.
+- `library_health`: one read-only report of unidentified ROMs (counts per platform and a sample),
+  platform folders RomM has not matched (with the `config.yml` binding to add), firmware records
+  missing from disk, and platforms with no firmware added. Bounded, needs no switch.
 - Packaged as `mcp-server-romm`, with the `mcp-server-romm` command (`serve`, the default, and
   `--version`) and `python -m romm_mcp`. Upstream's `romm-mcp` command still works. The version
   lives in `src/romm_mcp/__init__.py`.
@@ -41,12 +50,20 @@ PyPI as `mcp-server-romm` yet.
   default). `romm_mcp.server.mcp` is the server with every tool registered, which the shared tier
   checks read.
 
+- Curated collection tools `collection_add_games`, `collection_remove_games` (both need `ROMM_ALLOW_WRITES`), and
+  `collections_for_user`: games and collections by name, ambiguity refused with the candidates, and
+  the result says what was added, removed, already present, or not found. RomM lets a token change only
+  its own user's collections.
 - Narrow switches `ROMM_ALLOW_SCAN` and `ROMM_ALLOW_SYNC`, each for one curated tool; neither
   unlocks a generic operation or socket event. Destructive operations need `confirm=true` on top of
   their switches: `romm_api_write` for operations that need `ROMM_ALLOW_DESTRUCTIVE`, and
   `romm_socket` for the `scan` event (`romm_api_read` refuses destructive operations). The
   curated-tool registry, `src/romm_mcp/curated/__init__.py`: one line per tool naming its switch;
   a tool whose switch is off is not listed and refuses at call time. Tool-list tests derive from it.
+- Curated tools `scan_platform` (a quick scan of one platform through `POST /api/tasks/scan`, RomM
+  5.4 or later; the scan type and the one platform are fixed, so no argument selects a full,
+  complete, or hash rescan) and `task_status` (one task by job ID, read only), both behind
+  `ROMM_ALLOW_SCAN`.
 - Curated `devices`, `save_status`, and `device_sync` (`src/romm_mcp/curated/sync.py`): devices with
   sync mode, last seen, online, and latest sync session; one game's latest saves per device and slot;
   and push-pull for one `push_pull` device behind `ROMM_ALLOW_SYNC`, reporting RomM's answer without
