@@ -54,8 +54,7 @@ packages = ["src/romm_mcp"]  # the distribution name no longer matches the packa
 # never as a failure in an unrelated pull request.
 dev = [
     "pytest>=8,<10",
-    "pytest-asyncio>=1,<2",
-    "anyio>=4",          # the shared tests use anyio's pytest plugin
+    "anyio>=4",          # every async test runs on anyio's pytest plugin (tests/conftest.py)
     "httpx2",            # the shared transport tests' HTTP client
     "hypothesis>=6",     # the shared property tests (skipped without it)
     "ruff==0.17.8",
@@ -64,7 +63,6 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-asyncio_mode = "auto"
 testpaths = ["tests"]
 
 [tool.ruff]

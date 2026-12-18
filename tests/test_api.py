@@ -9,6 +9,9 @@ from mcp.server.mcpserver.exceptions import ToolError
 from romm_mcp.api import APIRequest, FullAPI, Upload, bounded
 from romm_mcp.catalog import Catalog
 
+# Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
+pytestmark = pytest.mark.anyio
+
 
 def config(**kwargs):
     d = {
