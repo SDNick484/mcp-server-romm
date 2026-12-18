@@ -14,6 +14,9 @@ KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 POLICY = remote.AccessPolicy(TEAM, (AUD,))
 LOCAL = f"http://127.0.0.1:{HTTP_PORT}"  # a Host header the transport's DNS-rebinding check allows
 
+# Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
+pytestmark = pytest.mark.anyio
+
 
 def settings(**kwargs):
     return Settings(romm_url="https://romm.example", romm_token="upstream-secret", **kwargs)
