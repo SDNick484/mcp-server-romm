@@ -36,8 +36,11 @@ uv sync --locked && uv run ruff check . && uv run ruff format --check . && uv ru
   (`test_every_tool_has_a_tier` and `test_costly_tools_have_confirm_text` in
   `tests/test_authorization.py`) read `romm_mcp.server.mcp`: the server with every `allow_*` switch
   on, so every tool is registered. It is inspected, never served.
-- CI also runs `audit` (pip-audit on the locked runtime dependencies), `image` (upstream's
-  container check), and `shared-drift` (the shared files against `shared.lock`).
+- CI also runs `audit` (pip-audit on the locked runtime dependencies), `image` (the container
+  with the Access checks), `alpine` (`deploy/alpine/smoke-test.sh`), `release`
+  (`deploy/release/rehearse.sh`), `docker` (`deploy/docker/smoke-test.sh`), and `shared-drift` (the
+  shared files against `shared.lock`). The last three need Docker; the `alpine`, `release`, and
+  `docker` scripts are not part of the local gate.
 
 ## Files that must not be edited by hand
 
@@ -47,11 +50,12 @@ pins:
 - `scripts/sync_shared.py`
 - `src/romm_mcp/remote.py`, `src/romm_mcp/logsafe.py`, `src/romm_mcp/tasks.py`
 - `tests/test_remote.py`, `tests/test_authorization.py`, `tests/test_logsafe.py`, `tests/test_tasks.py`
+- `deploy/alpine/commit.sh`
 
 Change them in mcp-server-shared, merge there, then `uv run python scripts/sync_shared.py --update`
 here. CI's `shared-drift` job fails on a copy that differs. `shared.lock` excludes the shared
-modules this server doesn't use (`ratelimit`, `registry`, `lookup`, `tools`, `feedback`, and
-`deploy`); to take one, remove it from `exclude` and run `--update`. Formatting is off for these
+modules this server doesn't use (`ratelimit`, `registry`, `lookup`, `tools`, and `feedback`;
+`deploy`, which is `commit.sh`, is taken); to take one, remove it from `exclude` and run `--update`. Formatting is off for these
 files and two lint rules (I001, UP047) are relaxed for them in `pyproject.toml`, because they follow
 the siblings' 120 columns and Python 3.11 floor.
 

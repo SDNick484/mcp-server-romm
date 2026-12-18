@@ -1,0 +1,28 @@
+# Optional: the MCP server as a container beside cloudflared. The primary deploy is deploy/alpine/.
+#   ROMM_URL=https://romm.example.com ROMM_TOKEN=... docker compose -f deploy/docker/docker-compose.yml up -d
+# Host networking keeps the listener on 127.0.0.1 where a cloudflared on the same host reaches it,
+# so Access is optional here. To publish the port from a bridge network instead, drop network_mode
+# and the command, publish 127.0.0.1:8719:8719, and set CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD:
+# the image's own command binds 0.0.0.0, which remote.py allows only behind Access.
+services:
+  romm-mcp:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: sdnick484/mcp-server-romm:latest
+    container_name: mcp-server-romm
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=80m
+    # Flags win over the environment, so the image's `--bind 0.0.0.0` has to go.
+    command: ["serve", "--http"]
+    environment:
+      - ROMM_URL=${ROMM_URL:?set ROMM_URL}
+      - ROMM_TOKEN=${ROMM_TOKEN:?set ROMM_TOKEN}
+      - MCP_HTTP_BIND=127.0.0.1
+      - MCP_HTTP_PORT=8719
+      # Every switch stays off unless you pass it here, e.g. ROMM_ALLOW_WRITES=true.

@@ -1,0 +1,42 @@
+#!/sbin/openrc-run
+# OpenRC service for mcp-server-romm (Streamable HTTP), e.g. in an Alpine LXC.
+# Installed as /etc/init.d/mcp-server-romm by install.sh. RomM, HTTP, and Cloudflare Access
+# settings live in /etc/mcp-server-romm/env; the transfer directory (temporary artifact
+# storage) lives in /var/lib/mcp-server-romm, the service user's own (0700).
+
+name="mcp-server-romm"
+description="MCP server for a RomM library, over Streamable HTTP"
+
+# supervise-daemon restarts the server if it exits (respawn_* below).
+supervisor="supervise-daemon"
+# run.sh loads /etc/mcp-server-romm/env, then execs `python -m romm_mcp serve --http`.
+# Under ha-deploy's release mode (deploy/app.toml) the code is the release that
+# /opt/mcp-server-romm/current points at; after a plain install.sh it is in /opt/mcp-server-romm itself.
+if [ -x /opt/mcp-server-romm/current/run.sh ]; then
+	command="/opt/mcp-server-romm/current/run.sh"
+else
+	command="/opt/mcp-server-romm/run.sh"
+fi
+command_user="mcp-romm:mcp-romm"
+directory="/var/lib/mcp-server-romm"
+output_log="/var/log/mcp-server-romm/server.log"
+error_log="/var/log/mcp-server-romm/server.log"
+respawn_delay=5
+respawn_max=10
+respawn_period=300
+
+# Stopping: SIGTERM, up to 15 s to shut down cleanly (uvicorn drains in about 2 s), then SIGKILL.
+# supervise-daemon reads this at start: the restart that installs it still stops the old way.
+retry="SIGTERM/15/SIGKILL/5"
+
+depend() {
+	need net
+	after firewall
+}
+
+start_pre() {
+	checkpath --directory --mode 0750 --owner mcp-romm:mcp-romm /var/log/mcp-server-romm
+	checkpath --directory --mode 0700 --owner mcp-romm:mcp-romm /var/lib/mcp-server-romm
+	# ROMM_TRANSFER_DIRECTORY must exist and be writable, or the artifact store fails at startup.
+	checkpath --directory --mode 0700 --owner mcp-romm:mcp-romm /var/lib/mcp-server-romm/transfer
+}
