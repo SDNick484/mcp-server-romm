@@ -23,9 +23,17 @@ PyPI as `mcp-server-romm` yet.
 - RomM 5.5.2 compatibility tests (`tests/test_compat55.py`) against its full OpenAPI document
   (`tests/fixtures/romm-5.5.2-openapi.json`, with `components.schemas`), and `tests/romm_schema.py`,
   which builds example bodies that validate against it for later tests' mock responses.
+- Secrets: `ROMM_TOKEN_FILE`, `ROMM_PASSWORD_FILE`, `ROMM_SESSION_COOKIE_FILE`,
+  `ROMM_DEVICE_TOKEN_FILE`, and `MCP_AUTH_TOKEN_FILE` read a secret from a file (refused when group
+  or others can read it, or when the variable is also set). Every tool result, tool error, and log
+  line is redacted against the configured secrets and credential-like fields
+  (`src/romm_mcp/secrets.py`, with the shared `logsafe`). A test fails if a tool takes a token
+  argument. README: creating a dedicated RomM API token and the minimum scopes per feature.
 
 ### Changed
 
+- Logs go through the shared redacting stderr handler (`logsafe.setup_logging`) instead of
+  `logging.basicConfig`, and an unusable secret file at startup is a usage error, not a traceback.
 - Releases publish to PyPI through trusted publishing and create a GitHub release, on a pushed
   `v*` tag only. Upstream's container image publishing to GHCR is not carried over.
 - Dependabot replaces Renovate for GitHub Actions, Python dependencies (`uv.lock`), and the
