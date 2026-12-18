@@ -44,6 +44,9 @@ CURATED: dict[str, tuple[str | None, str]] = {
     # Scan and task status (#9)
     # Library health (#10)
     # Devices and saves (#11)
+    "devices": (None, "read"),
+    "save_status": (None, "read"),
+    "device_sync": ("allow_sync", "everyday"),
 }
 
 

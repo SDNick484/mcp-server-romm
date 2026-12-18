@@ -47,6 +47,10 @@ PyPI as `mcp-server-romm` yet.
   `romm_socket` for the `scan` event (`romm_api_read` refuses destructive operations). The
   curated-tool registry, `src/romm_mcp/curated/__init__.py`: one line per tool naming its switch;
   a tool whose switch is off is not listed and refuses at call time. Tool-list tests derive from it.
+- Curated `devices`, `save_status`, and `device_sync` (`src/romm_mcp/curated/sync.py`): devices with
+  sync mode, last seen, online, and latest sync session; one game's latest saves per device and slot;
+  and push-pull for one `push_pull` device behind `ROMM_ALLOW_SYNC`, reporting RomM's answer without
+  claiming the sync finished. The reads use only state-neutral `GET`s; RomM exposes no pending conflicts.
 
 ### Changed
 

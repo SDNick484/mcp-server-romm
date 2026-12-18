@@ -70,6 +70,9 @@ tool listing.
 | `create_collection` | Create a private collection, verified by readback; requires writes |
 | `update_collection_roms` | Atomically add/remove membership, verified by readback; requires writes |
 | `update_rom_progress` | Change supplied progress fields, verified by readback; requires writes |
+| `devices` | Sync devices: sync mode, last seen, online, latest sync session; reads only (RomM exposes no pending conflicts) |
+| `save_status` | One game's saves for the token's user, latest per uploading device and per slot; reads only |
+| `device_sync` | Ask RomM to push-pull one `push_pull` device now and report its answer; requires `ROMM_ALLOW_SYNC` |
 | `romm_api_list` | Search all HTTP operations, scopes, required switches, and enabled status |
 | `romm_api_describe` | Inspect one operation and resolve component schemas on demand |
 | `romm_api_read` | Invoke an enabled HTTP read by its discovered operation ID |
