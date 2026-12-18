@@ -41,6 +41,9 @@ WRITE_TOOLS = {  # registered only with ROMM_ALLOW_WRITES=true
 #     "scan_platform": ("allow_scan", "everyday"),
 CURATED: dict[str, tuple[str | None, str]] = {
     # Collections (#8)
+    "collection_add_games": ("allow_writes", "everyday"),
+    "collection_remove_games": ("allow_writes", "everyday"),
+    "collections_for_user": (None, "read"),
     # Scan and task status (#9)
     "scan_platform": ("allow_scan", "everyday"),
     "task_status": ("allow_scan", "read"),
