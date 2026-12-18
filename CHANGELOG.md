@@ -9,6 +9,15 @@ PyPI as `mcp-server-romm` yet.
 
 ### Added
 
+- `docs/SYNC-ON-STOP.md`: the decision on syncing when a game stops (a Home Assistant automation
+  calling `device_sync`, not an MQTT subscriber here), with the service-token tier cost and a
+  generic example.
+- Drift check against RomM: `src/romm_mcp/curated/endpoints.py` declares each curated tool's endpoints
+  (method, path, query parameters, body properties, and `Catalog.requirements()`), `tests/test_endpoint_manifest.py`
+  fails on an undeclared call or a manifest the recorded 5.5.2 document contradicts, and
+  `scripts/check_romm_api.py` with the `romm-drift` workflow checks the latest release on pull
+  requests and weekly (one issue). `tests/test_live.py` is an opt-in, read-only test against your
+  own RomM (`ROMM_LIVE_URL`, `ROMM_LIVE_TOKEN`).
 - Server instructions that say what this server is for (the library, catalog, collections, saves, and
   sync), hand launching and playing to the MiSTer FPGA and Batocera servers, and explain RomM device
   sync versus a MiSTer server's save backup. The generic `romm_api_*` and `romm_socket` tools say they
