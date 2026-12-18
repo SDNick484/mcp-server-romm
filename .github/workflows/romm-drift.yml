@@ -1,0 +1,138 @@
+name: RomM drift
+
+# Does the latest RomM release still have every endpoint the curated tools use? The job starts that
+# release's container, takes its OpenAPI document, and runs scripts/check_romm_api.py, which
+# compares the document with src/romm_mcp/curated/endpoints.py (the manifest). The same comparison
+# runs offline in tests/test_endpoint_manifest.py, against the recorded 5.5.2 document.
+#
+#   - pull requests that touch what the check reads: fail on drift, so a change cannot land that
+#     the newest RomM has already outgrown.
+#   - weekly (and by hand): open, or update, one issue when the newest release drifted. The run
+#     itself also fails, so it shows red until someone looks.
+#
+# Needs the network: GitHub's API for the latest tag, Docker Hub for mariadb and rommapp/romm, and
+# a RomM container that boots in a few minutes. A failure in "Fetch the OpenAPI document" is that
+# infrastructure, not drift: re-run the job. Only "Compare" failing means a tool and RomM disagree.
+
+on:
+  pull_request:
+    paths:
+      - "src/romm_mcp/curated/**"
+      - "src/romm_mcp/catalog.py"
+      - "scripts/check_romm_api.py"
+      - ".github/workflows/romm-drift.yml"
+  schedule:
+    - cron: "30 8 * * 1"  # Mondays 8:30
+      timezone: America/Los_Angeles
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      drift: ${{ steps.compare.outputs.drift }}
+      version: ${{ steps.release.outputs.version }}
+      report: ${{ steps.compare.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.12.23"
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --locked
+
+      - name: Find the latest RomM release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh api repos/rommapp/romm/releases/latest --jq .tag_name)"
+          # The tag becomes a container tag and a shell word below: accept only a plain version.
+          [[ "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::unexpected release tag"; exit 1; }
+          echo "version=${tag#v}" >>"$GITHUB_OUTPUT"
+
+      - name: Fetch the OpenAPI document (a failure here is infrastructure, not drift)
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          # The recipe in tests/fixtures/README.md: a throwaway RomM and MariaDB on a private
+          # network, bound to loopback, with generated secrets. No login is needed for the document.
+          docker network create romm-drift-net
+          dbpw="$(openssl rand -hex 16)"
+          docker run -d --name romm-drift-db --network romm-drift-net \
+            -e MARIADB_ROOT_PASSWORD="$(openssl rand -hex 16)" -e MARIADB_DATABASE=romm \
+            -e MARIADB_USER=romm-user -e MARIADB_PASSWORD="$dbpw" mariadb:11
+          for _ in $(seq 1 60); do
+            docker exec romm-drift-db healthcheck.sh --connect --innodb_initialized && break
+            sleep 3
+          done
+          docker exec romm-drift-db healthcheck.sh --connect --innodb_initialized
+          docker run -d --name romm-drift-app --network romm-drift-net -p 127.0.0.1:18055:8080 \
+            -e DB_HOST=romm-drift-db -e DB_NAME=romm -e DB_USER=romm-user -e DB_PASSWD="$dbpw" \
+            -e ROMM_AUTH_SECRET_KEY="$(openssl rand -hex 32)" "rommapp/romm:${VERSION}-slim"
+          for _ in $(seq 1 100); do
+            curl --silent --fail http://127.0.0.1:18055/api/heartbeat >/dev/null && break
+            sleep 3
+          done
+          curl --silent --fail http://127.0.0.1:18055/api/heartbeat >/dev/null
+          curl --silent --fail --output "$RUNNER_TEMP/openapi.json" http://127.0.0.1:18055/openapi.json
+
+      - name: Compare the curated tools with it
+        id: compare
+        run: |
+          set +e
+          uv run --no-sync python scripts/check_romm_api.py --schema "$RUNNER_TEMP/openapi.json" \
+            --report "$RUNNER_TEMP/report.md"
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/report.md" >>"$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          if [ "$status" -eq 1 ]; then
+            { echo "drift=true"; echo "report<<DRIFT_REPORT_EOF"; cat "$RUNNER_TEMP/report.md"; echo "DRIFT_REPORT_EOF"; } >>"$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+
+      - name: Remove the throwaway RomM
+        if: always()
+        run: |
+          docker logs romm-drift-app 2>&1 | tail -n 30 || true
+          docker rm -f romm-drift-app romm-drift-db || true
+          docker network rm romm-drift-net || true
+
+  # Only this job may write issues. It runs on the schedule and by hand, never on a pull request,
+  # and only when the comparison itself said the newest release drifted.
+  issue:
+    needs: check
+    if: ${{ always() && github.event_name != 'pull_request' && needs.check.outputs.drift == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+          REPORT: ${{ needs.check.outputs.report }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="RomM API drift: ${VERSION}"
+          printf '%s\n\nFound by the weekly check: %s\n' "$REPORT" "$RUN_URL" >"$RUNNER_TEMP/body.md"
+          number="$(gh issue list --state open --search '"RomM API drift:" in:title' --json number,title \
+            --jq '[.[] | select(.title | startswith("RomM API drift:"))][0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi

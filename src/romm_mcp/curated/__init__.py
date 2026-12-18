@@ -10,7 +10,8 @@ How a curated tool registers
    heading. ``switch`` is the one ``Settings`` field the tool needs (``"allow_scan"``), or ``None``
    for a tool that needs none.
 3. Add its line to ``CURATED`` in ``tests/test_tool_names.py``, a row to the README's tool table,
-   and a CHANGELOG bullet. Nothing else: the server and the tool-list tests read this registry.
+   a CHANGELOG bullet, and its endpoints to ``MANIFEST`` in ``endpoints.py`` (a test fails on a
+   call that is not declared there). Nothing else: the server and the tool-list tests read this registry.
 
 For example, ``curated/scan.py``::
 
