@@ -90,6 +90,8 @@ class Curated:
 REGISTRY: tuple[Curated, ...] = (
     # Collections (#8)
     # Scan and task status (#9)
+    Curated("scan_platform", "scan", "allow_scan"),
+    Curated("task_status", "scan", "allow_scan"),
     # Library health (#10)
     Curated("library_health", "health", None),
     # Devices and saves (#11)

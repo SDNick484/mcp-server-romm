@@ -42,6 +42,8 @@ WRITE_TOOLS = {  # registered only with ROMM_ALLOW_WRITES=true
 CURATED: dict[str, tuple[str | None, str]] = {
     # Collections (#8)
     # Scan and task status (#9)
+    "scan_platform": ("allow_scan", "everyday"),
+    "task_status": ("allow_scan", "read"),
     # Library health (#10)
     "library_health": (None, "read"),
     # Devices and saves (#11)
