@@ -43,6 +43,7 @@ CURATED: dict[str, tuple[str | None, str]] = {
     # Collections (#8)
     # Scan and task status (#9)
     # Library health (#10)
+    "library_health": (None, "read"),
     # Devices and saves (#11)
 }
 
