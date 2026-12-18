@@ -16,6 +16,9 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
+# Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
+pytestmark = pytest.mark.anyio
+
 
 @pytest.fixture
 def upstream():

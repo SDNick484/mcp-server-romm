@@ -5,6 +5,9 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from romm_mcp.sockets import SocketAPI
 
+# Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
+pytestmark = pytest.mark.anyio
+
 
 def settings(**changes):
     values = dict(
