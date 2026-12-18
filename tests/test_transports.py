@@ -16,6 +16,9 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
+from romm_mcp.server import Settings
+from test_tool_names import expected_tools
+
 # Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
 pytestmark = pytest.mark.anyio
 
@@ -69,7 +72,9 @@ def upstream():
 async def verify(session):
     await session.initialize()
     tools = await session.list_tools()
-    assert len(tools.tools) == 14
+    # Both servers below run with ROMM_ALLOW_WRITES=true only.
+    writes = Settings(romm_url="https://romm.example.com", romm_token="unused", allow_writes=True)
+    assert {tool.name for tool in tools.tools} == expected_tools(writes)
     result = await session.call_tool("search_roms", {"query": "Test", "limit": 1})
     assert not result.is_error
     assert result.structured_content["items"][0]["id"] == 42

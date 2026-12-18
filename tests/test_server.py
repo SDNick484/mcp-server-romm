@@ -7,6 +7,7 @@ from starlette.testclient import TestClient
 
 from romm_mcp import remote
 from romm_mcp.server import HTTP_PATH, HTTP_PORT, Settings, create_http_app, create_server
+from test_tool_names import expected_tools
 
 TEAM = "example.cloudflareaccess.com"
 AUD = "romm-aud"
@@ -72,13 +73,13 @@ def test_http_health_auth_and_origin():
 async def test_registration_readonly_and_typed_bounded_schema():
     mcp = create_server(settings())
     tools = await mcp.list_tools()
-    assert len(tools) == 10
+    assert {t.name for t in tools} == expected_tools(settings())  # upstream's 10, plus curated
     search = next(t for t in tools if t.name == "search_roms")
     assert search.input_schema["properties"]["limit"]["maximum"] == 100
     assert search.output_schema
     assert search.annotations.read_only_hint
     rw = await create_server(settings(allow_writes=True)).list_tools()
-    assert len(rw) == 14
+    assert {t.name for t in rw} == expected_tools(settings(allow_writes=True))  # 14, plus curated
     assert all(t.output_schema for t in rw)
     assert not next(t for t in rw if t.name == "update_collection_roms").annotations.read_only_hint
 

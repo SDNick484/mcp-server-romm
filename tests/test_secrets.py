@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+from dataclasses import fields
 from pathlib import Path
 
 import pytest
@@ -410,10 +411,8 @@ async def test_no_tool_takes_a_credential_argument():
             for item in node:
                 property_names(item, found)
 
-    flags = {
-        f"allow_{k}": True
-        for k in ("writes", "destructive", "admin", "auth", "files", "tasks", "realtime")
-    }
+    # Every switch on, the narrow ones included, so every tool (curated ones too) is listed.
+    flags = {f.name: True for f in fields(Settings) if f.name.startswith("allow_")}
     tools = await create_server(server_settings(**flags)).list_tools()
     assert tools
     for tool in tools:

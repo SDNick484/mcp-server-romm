@@ -13,7 +13,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import __version__, remote
+from . import __version__, curated, remote
 from . import secrets as secret_files
 from .api import APIRequest, FullAPI, bounded
 from .catalog import Catalog, Operation
@@ -64,6 +64,11 @@ class Settings:
     allow_files: bool = False
     allow_tasks: bool = False
     allow_realtime: bool = False
+    # Narrow switches (plan Task 6): each registers one curated tool and is read only by it, in
+    # curated/. Never in Catalog.requirements() or sockets.py, so neither unlocks a generic
+    # operation or a socket event.
+    allow_scan: bool = False
+    allow_sync: bool = False
     romm_username: str = field(default="", repr=False)
     romm_password: str = field(default="", repr=False)
     romm_session_cookie: str = field(default="", repr=False)
@@ -78,7 +83,10 @@ class Settings:
             romm_token=secret_files.read_secret("ROMM_TOKEN"),
             **{
                 "allow_" + key: os.getenv("ROMM_ALLOW_" + key.upper(), "false").lower() == "true"
-                for key in ("writes", "destructive", "admin", "auth", "files", "tasks", "realtime")
+                for key in (
+                    *("writes", "destructive", "admin", "auth", "files", "tasks", "realtime"),
+                    *("scan", "sync"),  # the narrow ones
+                )
             },
             romm_username=os.getenv("ROMM_USERNAME", ""),
             romm_password=secret_files.read_secret("ROMM_PASSWORD"),
@@ -242,6 +250,26 @@ def create_server(settings: Settings) -> MCPServer:
             """Update supplied progress fields; status=null clears it. Verify by readback."""
             return await invoke("update_rom_progress", rom_id, changes)
 
+    # Curated tools (curated/__init__.py): after the compact tools, before the generic ones. Each
+    # is registered only when its switch is on, and checks it again on every call.
+    curated.register(mcp, settings, holder)
+
+    async def destructive(operation_id, request):
+        """The switches a destructive generic operation needs, or None when it is not one."""
+        catalog = await holder["api"].catalog()
+        op = catalog.get(operation_id)
+        gates = catalog.requirements(op, request.query)
+        if "destructive" not in gates:
+            return None
+        catalog.check(op, request.query)  # a switch that is off is refused first, as before
+        return ", ".join("ROMM_ALLOW_" + gate.upper() for gate in gates)
+
+    def refuse_unconfirmed(what, switches):
+        raise ToolError(
+            f"{what} is destructive: it needs confirm=true in addition to {switches}. Ask the "
+            "person first, then call again with confirm=true."
+        )
+
     @mcp.tool(annotations=read)
     @tier("read")
     async def romm_api_list(
@@ -285,7 +313,10 @@ def create_server(settings: Settings) -> MCPServer:
     @tier("read")
     async def romm_api_read(operation_id: str, request: APIRequest | None = None) -> dict[str, Any]:
         """Invoke a read operation by discovered ID. Select/paginate output with request fields."""
-        return await holder["api"].call(operation_id, request or APIRequest())
+        request = request or APIRequest()
+        if await destructive(operation_id, request):  # every one is a write today; stay sure
+            raise ToolError("Destructive operation; use romm_api_write with confirm=true.")
+        return await holder["api"].call(operation_id, request)
 
     if settings.allow_writes:
 
@@ -299,12 +330,16 @@ def create_server(settings: Settings) -> MCPServer:
         )
         @tier("everyday")
         async def romm_api_write(
-            operation_id: str, request: APIRequest | None = None
+            operation_id: str, request: APIRequest | None = None, confirm: bool = False
         ) -> dict[str, Any]:
             """Invoke any enabled HTTP operation. HTTP success is NOT independently verified;
-            never auto-retry.
+            never auto-retry. Destructive operations also need confirm=true.
             """
-            return await holder["api"].call(operation_id, request or APIRequest(), write=True)
+            request = request or APIRequest()
+            switches = await destructive(operation_id, request)
+            if switches and confirm is not True:
+                refuse_unconfirmed(operation_id, switches)
+            return await holder["api"].call(operation_id, request, write=True)
 
     @mcp.tool(
         annotations=ToolAnnotations(
@@ -356,9 +391,10 @@ def create_server(settings: Settings) -> MCPServer:
         payload: dict | list | str | int | float | bool | None = None,
         seconds: Annotated[float, Field(ge=0, le=10)] = 2,
         max_events: Annotated[int, Field(ge=1, le=20)] = 20,
+        confirm: bool = False,
     ) -> dict[str, Any]:
         """Discover/use bounded realtime sessions. REALTIME enables connections; sends require
-        WRITES+TASKS.
+        WRITES+TASKS. The scan event also needs FILES+DESTRUCTIVE and confirm=true.
         """
         socket = holder["sockets"]
         if action == "catalog":
@@ -370,6 +406,13 @@ def create_server(settings: Settings) -> MCPServer:
         if action == "send":
             if not event:
                 raise ToolError("event is required.")
+            if event == "scan" and confirm is not True:
+                # Checked before SocketAPI's own gates, so whatever they become, no confirm, no scan.
+                refuse_unconfirmed(
+                    "The socket scan event",
+                    "ROMM_ALLOW_REALTIME, ROMM_ALLOW_WRITES, ROMM_ALLOW_TASKS, ROMM_ALLOW_FILES, "
+                    "and ROMM_ALLOW_DESTRUCTIVE",
+                )
             return await socket.send(session_id, event, payload)
         if action == "listen":
             return await socket.listen(session_id, seconds, max_events)

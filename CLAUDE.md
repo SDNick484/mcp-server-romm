@@ -63,15 +63,26 @@ Changes together, in the same pull request, one row or line each:
 
 - the README's tool table (`## Tools`),
 - a bullet under `## [Unreleased]` in `CHANGELOG.md`,
-- the curated registry line, once plan Task 6 creates `src/romm_mcp/curated/__init__.py`,
-- the tool-name sets in `tests/test_tool_names.py`, and its tier there,
-- a `@tier(...)` directly under its `@mcp.tool(...)`: `read`, or `everyday` if it can change state.
-  Not `costly`: shared `remote.py` refuses a costly call in any app that can't show a confirmation
-  prompt (every Claude app but the CLI).
+- for a curated tool, its line in `REGISTRY` (`src/romm_mcp/curated/__init__.py`, whose docstring
+  shows how a module registers a tool), under its issue's heading,
+- the tool-name sets in `tests/test_tool_names.py` (`CURATED` for a curated tool), and its tier
+  there,
+- a `@tier(...)` directly under its `@mcp.tool(...)` (for a curated tool, directly on the function
+  its factory returns): `read`, or `everyday` if it can change state. Not `costly`: shared
+  `remote.py` refuses a costly call in any app that can't show a confirmation prompt (every Claude
+  app but the CLI).
 
-Each curated tool names the single switch it needs on its registry line. Destructive operations
-will also take `confirm=true` (plan Task 6): an argument guard the tool checks on every call, on
-top of its switch. It is not the shared `costly` tier's confirmation prompt, which asks the person.
+No test states a tool count: they derive the expected tool list from the registry
+(`expected_tools` in `tests/test_tool_names.py`), so a new tool never edits a number.
+
+Each curated tool names the single switch it needs on its registry line, or none. A tool whose
+switch is off is not registered, and its `Context` refuses at call time too. The narrow switches
+(`ROMM_ALLOW_SCAN`, `ROMM_ALLOW_SYNC`) are read only by their curated tools, never by
+`Catalog.requirements()` or `sockets.py`: `tests/test_switches.py` fails if one unlocks a generic
+operation. Destructive operations take `confirm=true` (`romm_api_write` for operations needing
+`ROMM_ALLOW_DESTRUCTIVE`, `romm_socket` for the `scan` event): an argument guard the tool checks on
+every call, on top of its switch. It is not the shared `costly` tier's confirmation prompt, which
+asks the person.
 
 ## Layout
 
@@ -82,6 +93,7 @@ top of its switch. It is not the shared `costly` tier's confirmation prompt, whi
 - `src/romm_mcp/api.py`, `catalog.py`, `client.py`, `models.py`, `webdav.py`, `artifacts.py`,
   `sockets.py` (upstream): the generic OpenAPI-discovered tools, RomM HTTP client, typed models,
   WebDAV operations, bounded transfer artifacts, and Socket.IO sessions
+- `src/romm_mcp/curated/`: the curated tools; `__init__.py` holds `REGISTRY`, one line per tool
 - `src/romm_mcp/cli.py`, `__main__.py`: the `mcp-server-romm` command line and `python -m romm_mcp`
 - `src/romm_mcp/__init__.py`: `__version__`, the one place the version lives
 - shared (above): `remote.py` (HTTP behind Cloudflare Access and `@tier`), `logsafe.py` (log
