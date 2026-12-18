@@ -9,6 +9,15 @@ PyPI as `mcp-server-romm` yet.
 
 ### Added
 
+- The OpenRC deploy layout of the sibling servers, in `deploy/`: `alpine/install.sh` (service user
+  `mcp-romm`, code in `/opt/mcp-server-romm`, settings in `/etc/mcp-server-romm/env`, data in
+  `/var/lib/mcp-server-romm`; a rerun upgrades and keeps both), the init script, `run.sh`,
+  `env.example` (every `ROMM_*`, `MCP_*`, and `CF_ACCESS_*` variable, every switch off), the shared
+  `commit.sh`, `app.toml` and `release/` for ha-deploy, and `docker/`. The README gains the install
+  section. CI adds the `alpine`, `release`, and `docker` jobs.
+- `library_health`: one read-only report of unidentified ROMs (counts per platform and a sample),
+  platform folders RomM has not matched (with the `config.yml` binding to add), firmware records
+  missing from disk, and platforms with no firmware added. Bounded, needs no switch.
 - Packaged as `mcp-server-romm`, with the `mcp-server-romm` command (`serve`, the default, and
   `--version`) and `python -m romm_mcp`. Upstream's `romm-mcp` command still works. The version
   lives in `src/romm_mcp/__init__.py`.
