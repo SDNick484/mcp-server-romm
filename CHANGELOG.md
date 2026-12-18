@@ -20,6 +20,9 @@ PyPI as `mcp-server-romm` yet.
 - CI: a Python 3.12, 3.13, and 3.14 test matrix that adds strict mypy (upstream's modules excepted),
   an `audit` job (pip-audit on the locked runtime dependencies), the `shared-drift` job, and a weekly
   run. `tests/test_tool_names.py` pins the advertised tool names.
+- RomM 5.5.2 compatibility tests (`tests/test_compat55.py`) against its full OpenAPI document
+  (`tests/fixtures/romm-5.5.2-openapi.json`, with `components.schemas`), and `tests/romm_schema.py`,
+  which builds example bodies that validate against it for later tests' mock responses.
 
 ### Changed
 
