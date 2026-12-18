@@ -1,7 +1,8 @@
 """mcp-server-romm: an MCP server for a self-hosted RomM library.
 
 Commands:
-  serve      run the MCP server (the default): stdio, or --transport http
+  serve      run the MCP server (the default): stdio, or --http for Streamable HTTP on
+             127.0.0.1:8719/romm/mcp, behind Cloudflare Access when published (shared remote.py)
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", metavar="COMMAND")
     sub.add_parser(
-        "serve", help="run the MCP server: stdio (the default) or --transport http", add_help=False
+        "serve", help="run the MCP server: stdio (the default) or --http", add_help=False
     )
     return parser
 

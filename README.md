@@ -3,9 +3,9 @@
 An [MCP](https://modelcontextprotocol.io) server for a self-hosted [RomM](https://github.com/rommapp/romm)
 library: find platforms and games, read and curate collections, track play progress, and reach the
 rest of RomM's API, from Claude Code, Claude Desktop, or any MCP client. It runs locally over
-**stdio** or as an authenticated **Streamable HTTP** service. It covers the complete OpenAPI HTTP
-surface of RomM **5.3.1, 5.4.0, and 5.5.2**, plus the hidden **5.4 WebDAV routes** and **13 callable
-Socket.IO events**, with explicit operator switches for writes, files, administration,
+**stdio** or as a **Streamable HTTP** service behind Cloudflare Access. It covers the complete
+OpenAPI HTTP surface of RomM **5.3.1, 5.4.0, and 5.5.2**, plus the hidden **5.4 WebDAV routes** and
+**13 callable Socket.IO events**, with explicit operator switches for writes, files, administration,
 authentication, tasks, and realtime connections. All switches default to **false**.
 
 It is built on [romm-mcp](https://github.com/sharkusmanch/romm-mcp) by its contributors (MIT),
@@ -16,8 +16,9 @@ conventions, sharing code with them through
 [mcp-server-shared](https://github.com/SDNick484/mcp-server-shared).
 
 **Status:** not yet published to PyPI. Tested against recorded RomM 5.3.1, 5.4.0, and 5.5.2 schemas
-(5.5.2 as its full OpenAPI document) and fake servers, not a live instance. HTTP still uses upstream's static bearer token; the siblings'
-Cloudflare Access transport is planned.
+(5.5.2 as its full OpenAPI document) and fake servers, not a live instance. HTTP runs behind
+Cloudflare Access like the siblings', and secrets can come from files and are redacted from results
+and logs; the OpenRC service layout is planned.
 
 ## Install
 
@@ -47,11 +48,8 @@ For Claude Desktop, add it to `claude_desktop_config.json` under `mcpServers` wi
 command and environment. Credentials belong in a secret manager or protected environment, never
 in committed client configuration.
 
-For upstream's HTTP mode, Claude Code supports a project-local HTTP server with a `headersHelper`
-returning an Authorization JSON object; Codex supports project `.codex/config.toml` with
-`http_headers_helper`. Use a helper reading a protected token file, or the clients'
-environment-backed header options. See [Claude MCP configuration](https://code.claude.com/docs/en/mcp)
-and [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).
+For one URL that Claude Code, Claude Desktop, and the mobile app all use, run it as an HTTP service
+behind Cloudflare Access and add it as a connector: see [Remote access](#remote-access-stdio-or-http-behind-cloudflare-access).
 
 ## Tools
 
@@ -112,7 +110,7 @@ replace external provider, emulator, browser-login, or streaming prerequisites.
 | `ROMM_USERNAME`, `ROMM_PASSWORD` | Empty | Optional configured credentials for HTTP `auth_mode=basic` |
 | `ROMM_SESSION_COOKIE` | Empty | Value only of the `romm_session` browser cookie, required for main Socket.IO and authenticated 5.4 netplay |
 | `ROMM_DEVICE_TOKEN` | Empty | Separate device-bound client token for `/devices` Socket.IO and HTTP `auth_mode=device` |
-| `ROMM_TOKEN_FILE`, `ROMM_PASSWORD_FILE`, `ROMM_SESSION_COOKIE_FILE`, `ROMM_DEVICE_TOKEN_FILE`, `MCP_AUTH_TOKEN_FILE` | Empty | Path to a file holding that secret, instead of the variable; see [Secrets](#secrets) |
+| `ROMM_TOKEN_FILE`, `ROMM_PASSWORD_FILE`, `ROMM_SESSION_COOKIE_FILE`, `ROMM_DEVICE_TOKEN_FILE` | Empty | Path to a file holding that secret, instead of the variable; see [Secrets](#secrets) |
 | `ROMM_TRANSFER_DIRECTORY` | System temporary directory | Existing parent for private temporary artifact storage |
 | `ROMM_MAX_TRANSFER_BYTES` | `67108864` | Aggregate artifact storage cap in bytes, across all clients |
 
@@ -267,9 +265,9 @@ export ROMM_URL=https://romm.example.com
 export ROMM_TOKEN_FILE=$HOME/.config/mcp-server-romm/romm-token
 ```
 
-- Supported: `ROMM_TOKEN_FILE`, `ROMM_PASSWORD_FILE`, `ROMM_SESSION_COOKIE_FILE`,
-  `ROMM_DEVICE_TOKEN_FILE`, and `MCP_AUTH_TOKEN_FILE` (the HTTP bearer clients present to this
-  server).
+- Supported: `ROMM_TOKEN_FILE`, `ROMM_PASSWORD_FILE`, `ROMM_SESSION_COOKIE_FILE`, and
+  `ROMM_DEVICE_TOKEN_FILE`. HTTP clients authenticate through Cloudflare Access, not a token this
+  server holds ([Remote access](#remote-access-stdio-or-http-behind-cloudflare-access)).
 - Setting a variable and its `_FILE` form together is a startup error: decide which one is the source.
 - A file that group or others can read is refused, with the command that fixes it
   (`chmod 600 <path>`). The file must be a regular file (a symbolic link to one is fine), UTF-8,
@@ -309,52 +307,126 @@ Minimum scopes per feature (RomM 5.4 names):
 For anything reached through the generic tools, use the scopes `romm_api_list` reports for that
 operation. A switch (`ROMM_ALLOW_*`) and a scope are separate requirements: grant only the pairs you use.
 
-## Remote access: stdio, or HTTP with a bearer token
+## Remote access: stdio, or HTTP behind Cloudflare Access
 
-Today's HTTP mode is upstream's: a static bearer token in front of Streamable HTTP.
+There are two ways to run it:
 
-```sh
-export MCP_AUTH_TOKEN=YOUR_SEPARATE_RANDOM_TOKEN_AT_LEAST_32_CHARACTERS
-export MCP_ALLOWED_HOSTS=localhost:8080,127.0.0.1:8080
-uv run --no-sync mcp-server-romm serve --transport http --host 127.0.0.1 --port 8080
-```
+- **stdio**: Claude Code or Claude Desktop launches it on a machine that can reach RomM.
+- **`serve --http`**: Streamable HTTP on `127.0.0.1:8719/romm/mcp`, as a long-lived service.
+  Published through a Cloudflare Tunnel with Cloudflare Access in front, it's one URL you add as a
+  connector in Claude Code, Claude Desktop, and the mobile app, the same way as its siblings.
 
-Connect to `/mcp` using `Authorization: Bearer <MCP_AUTH_TOKEN>`. Static bearer
-access is not a complete OAuth authorization server; TLS termination belongs at
-your reverse proxy. HTTP refuses startup without at least 32 non-whitespace ASCII
-token characters. The incoming MCP token is never forwarded to RomM.
+The HTTP transport is `remote.py`, shared byte for byte with the siblings through
+[mcp-server-shared](https://github.com/SDNick484/mcp-server-shared). Behind it is a RomM token that,
+with the write switches on, changes collections and progress, and with `ROMM_ALLOW_DESTRUCTIVE`
+deletes things. So the server is the gate, and it doesn't rely on Cloudflare's edge alone:
 
-`MCP_ALLOWED_HOSTS` is a comma-separated Host allowlist, including ports when used.
-Defaults permit loopback hosts on any port. Requests with an Origin header are
-rejected unless it appears in `MCP_ALLOWED_ORIGINS`; native MCP clients normally
-send no Origin. `/healthz` provides unauthenticated process liveness only.
-`MCP_TRANSPORT`, `MCP_HOST`, and `MCP_PORT` are supported; CLI flags win. Native
-execution defaults to stdio; HTTP binds loopback unless overridden.
+- **With Access configured, every request needs a valid Access assertion**, checked here: signature
+  (Access's published keys), the application's audience tag, issuer, expiry, and
+  `MCP_ALLOWED_EMAILS` if set. Anything else gets a plain 403, so a request that reaches the port
+  from the LAN, around the tunnel, is refused too. **Set `MCP_ALLOWED_EMAILS`** to yourself: it keeps
+  the server yours even if the Access policy is later widened for another app.
+- **Without Access, it serves only the machine it runs on.** It won't listen on anything but
+  loopback, won't start with a `--public-host`, and answers 403 to anything a tunnel or proxy
+  forwarded. `--insecure-no-auth` turns that off for a short trusted-LAN test; **never run a service
+  with it**: anything that can reach the port could use the RomM token. Its Host and Origin checks
+  block DNS rebinding from a browser, not a direct request.
+- **Access decides who reaches the tools; the `ROMM_ALLOW_*` switches still decide what they may
+  do.** The RomM token stays in the server's environment and never travels with a request.
 
-The siblings' remote access (Streamable HTTP behind Cloudflare Tunnel and Cloudflare Access,
-verified on every request by the shared `remote.py`) is planned next; this section will change
-with it.
+### What each caller may do
+
+Every tool has a tier (`@tier` in `server.py`, from shared `remote.py`):
+
+- **read**: `list_platforms`, `search_roms`, `get_rom`, `list_collections`, `get_collection`,
+  `romm_api_list`, `romm_api_describe`, `romm_api_read`.
+- **everyday**: `create_collection`, `update_collection_roms`, `update_rom_progress`,
+  `romm_api_write`, and `romm_artifact` and `romm_socket`, which read and write under one name.
+
+No tool is **costly**. Shared `remote.py` asks a person to confirm a costly call in an MCP
+elicitation prompt, and refuses it in any app that can't show one, which today is every Claude app
+but the Claude Code CLI. The write switches are the guard instead.
+
+A person (an Access login with an email) may use every tool; so may this machine (stdio, or HTTP
+without Access). An **Access service token is refused (403) unless its client ID is in
+`MCP_ALLOWED_SERVICE_TOKENS`**, and then may use only the tiers in `MCP_AUTOMATION_TIERS` (default
+`read,power-off`; this server has no power-off tools, so that is the read tools; add `everyday` for
+the rest). Costly tools are never open to it.
+
+### Settings
+
+Flags win over the environment:
+
+| Flag | Variable | Default |
+| --- | --- | --- |
+| `--http` | | stdio |
+| `--bind` | `MCP_HTTP_BIND` | `127.0.0.1` |
+| `--port` | `MCP_HTTP_PORT` | `8719` (the siblings use 8709 to 8718) |
+| `--path` | `MCP_HTTP_PATH` | `/romm/mcp` |
+| `--public-host` | `MCP_PUBLIC_HOSTS` | none: only loopback Host headers pass |
+| | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | none: serves only this machine |
+| | `MCP_ALLOWED_EMAILS` | anyone Access lets in (set it) |
+| | `MCP_ALLOWED_SERVICE_TOKENS` | none: every Access service token gets 403 (comma-separated client IDs, e.g. `token-1.access`) |
+| | `MCP_AUTOMATION_TIERS` | `read,power-off`: what an admitted service token may use (may add `everyday`; never `costly`) |
+| `--insecure-no-auth` | | off |
+
+To use it as a connector, with cloudflared running on the same machine (keep the `127.0.0.1` bind):
+
+1. **Tunnel route:** a public hostname, say `mcp.example.com`, path `romm/*`, to
+   `http://localhost:8719`. Several servers can share the hostname, one path each.
+2. **Access application** (self-hosted) covering that hostname and path, with a policy for who may
+   use it and Managed OAuth turned on, so Claude's connector can sign in through Access. Note its AUD
+   tag.
+3. **The server's environment:** `MCP_PUBLIC_HOSTS=mcp.example.com`,
+   `CF_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com`, `CF_ACCESS_AUD=<the AUD tag>`,
+   `MCP_ALLOWED_EMAILS=<you>`, then `mcp-server-romm serve --http`.
+4. **The connector:** `https://mcp.example.com/romm/mcp`.
+
+`GET /healthz` and `GET /romm/mcp/healthz` (the one a tunnel that routes only `romm/*` reaches)
+answer without auth, for monitoring. They report the process, not RomM.
+
+### Upstream's HTTP mode, removed
+
+Upstream served HTTP behind a static bearer token (`MCP_AUTH_TOKEN`) with its own Host and Origin
+allowlists. It is removed rather than kept beside Access: a second credential would be a way in that
+skips Access's login, `MCP_ALLOWED_EMAILS`, and the per-caller tiers, and the local case it served is
+covered by serving this machine only. Setting any of these now refuses startup and names the
+replacement, so an old configuration fails loudly instead of quietly serving something else:
+
+| Upstream | Replaced by |
+| --- | --- |
+| `--transport http`, `MCP_TRANSPORT` | `--http` |
+| `--host`, `MCP_HOST` | `--bind`, `MCP_HTTP_BIND` |
+| `--port`, `MCP_PORT` (8080) | `--port`, `MCP_HTTP_PORT` (8719) |
+| `MCP_AUTH_TOKEN`, `MCP_AUTH_TOKEN_FILE` | Cloudflare Access: `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` |
+| `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` | `--public-host`, `MCP_PUBLIC_HOSTS` (loopback and the bind address are always allowed) |
+
+The endpoint moves from `/mcp` to `/romm/mcp`. Upstream's stateless JSON responses and 64 KiB request
+cap become the MCP SDK's defaults (sessions, event-stream responses, and a 4 MiB cap), because shared
+`remote.py` builds the transport the same way for every sibling.
 
 ### In a container (optional)
 
-Build the image from this repository (HTTP on port 8080 by default):
+Build the image from this repository (HTTP on port 8719):
 
 ```sh
 docker build -t mcp-server-romm .
 docker run --rm --read-only --tmpfs /tmp:rw,nosuid,nodev,size=80m \
-  -p 127.0.0.1:8080:8080 \
-  -e ROMM_URL -e ROMM_TOKEN -e MCP_AUTH_TOKEN -e MCP_ALLOWED_HOSTS \
+  -p 127.0.0.1:8719:8719 \
+  -e ROMM_URL -e ROMM_TOKEN -e CF_ACCESS_TEAM_DOMAIN -e CF_ACCESS_AUD -e MCP_ALLOWED_EMAILS \
+  -e MCP_PUBLIC_HOSTS \
   mcp-server-romm
 
 # Container as a local stdio server:
 docker run --rm -i --read-only --tmpfs /tmp:rw,nosuid,nodev,size=80m \
-  -e ROMM_URL -e ROMM_TOKEN \
-  mcp-server-romm --transport stdio
+  -e ROMM_URL -e ROMM_TOKEN --entrypoint romm-mcp \
+  mcp-server-romm
 ```
 
-Pass the desired `ROMM_ALLOW_*` variables into the container explicitly with `-e`.
-The image runs as UID/GID 1000 and requires no database, persistent volume, or
-Kubernetes access.
+A published port arrives on the container's own interface, not its loopback, so the image listens
+on every interface and therefore refuses to start without `CF_ACCESS_TEAM_DOMAIN` and
+`CF_ACCESS_AUD`. Pass the desired `ROMM_ALLOW_*` variables into the container explicitly with `-e`.
+The image runs as UID/GID 1000 and requires no database, persistent volume, or Kubernetes access.
 
 ## Development
 
@@ -368,7 +440,8 @@ That is the verification gate ([CLAUDE.md](CLAUDE.md)); CI runs it on Python 3.1
 3.14, along with a dependency audit and upstream's container check.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the details and the release steps.
 
-Tests cover real SDK clients over stdio and TCP HTTP, authentication/Host/Origin,
+Tests cover real SDK clients over stdio and TCP HTTP, signed Cloudflare Access assertions,
+per-caller tiers, Host/Origin,
 compact write verification, complete operation discovery, request serialization,
 additive gates, bounded output/transfers, adversarial artifact cleanup, and sockets.
 

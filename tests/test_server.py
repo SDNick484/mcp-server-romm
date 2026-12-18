@@ -1,42 +1,72 @@
+import time
+
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from starlette.testclient import TestClient
 
-from romm_mcp.server import Settings, create_http_app, create_server
+from romm_mcp import remote
+from romm_mcp.server import HTTP_PATH, HTTP_PORT, Settings, create_http_app, create_server
+
+TEAM = "example.cloudflareaccess.com"
+AUD = "romm-aud"
+KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+POLICY = remote.AccessPolicy(TEAM, (AUD,))
+LOCAL = f"http://127.0.0.1:{HTTP_PORT}"  # a Host header the transport's DNS-rebinding check allows
 
 # Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
 pytestmark = pytest.mark.anyio
 
 
 def settings(**kwargs):
-    return Settings(
-        romm_url="https://romm.example",
-        romm_token="upstream-secret",
-        auth_token="a" * 48,
-        allowed_hosts=["testserver"],
-        **kwargs,
-    )
+    return Settings(romm_url="https://romm.example", romm_token="upstream-secret", **kwargs)
+
+
+def assertion() -> str:
+    now = int(time.time())
+    claims = {"iss": f"https://{TEAM}", "aud": [AUD], "iat": now, "exp": now + 300}
+    return jwt.encode({**claims, "email": "alex@example.com"}, KEY, algorithm="RS256")
+
+
+async def public_key(_token: str) -> object:
+    return KEY.public_key()
 
 
 def test_http_fails_closed_without_auth():
-    with pytest.raises(ValueError, match="MCP_AUTH_TOKEN"):
-        create_http_app(Settings(romm_url="https://romm.example", romm_token="x"))
+    # Upstream refused HTTP without MCP_AUTH_TOKEN. Without Cloudflare Access, shared remote.py
+    # serves this machine only: it refuses to listen beyond loopback or answer for a public name...
+    with pytest.raises(remote.ConfigError, match="without Cloudflare Access"):
+        create_http_app(settings(), remote.HttpConfig(bind="0.0.0.0", path=HTTP_PATH))
+    with pytest.raises(remote.ConfigError, match="--public-host"):
+        create_http_app(
+            settings(), remote.HttpConfig(path=HTTP_PATH, public_hosts=("mcp.example.com",))
+        )
+    # ...and refuses what a tunnel or proxy forwarded to its loopback port, health check included.
+    app = create_http_app(settings(), remote.HttpConfig(path=HTTP_PATH))
+    with TestClient(app, base_url=LOCAL) as c:
+        assert c.get("/healthz").json() == {"status": "ok"}
+        for header in ("cf-connecting-ip", "x-forwarded-for", "forwarded"):
+            response = c.post(HTTP_PATH, json={}, headers={header: "192.0.2.10"})
+            assert (response.status_code, response.json()) == (403, {"error": "forbidden"})
+            assert c.get("/healthz", headers={header: "192.0.2.10"}).status_code == 403
 
 
 def test_http_health_auth_and_origin():
-    app = create_http_app(settings())
-    with TestClient(app) as c:
+    cfg = remote.HttpConfig(path=HTTP_PATH, public_hosts=("mcp.example.com",), access=POLICY)
+    app = create_http_app(settings(), cfg, remote.AccessVerifier(POLICY, public_key))
+    with TestClient(app, base_url=LOCAL) as c:
         assert c.get("/healthz").json() == {"status": "ok"}
-        assert c.post("/mcp", json={}).status_code == 401
-        auth = {"Authorization": "Bearer " + "a" * 48}
-        assert c.post("/mcp", json={}, headers={**auth, "Host": "evil.example"}).status_code == 421
-        assert (
-            c.post("/mcp", json={}, headers={**auth, "Origin": "https://evil.example"}).status_code
-            == 403
-        )
-        assert (
-            c.post("/mcp", json={}, headers={"Authorization": "Bearer upstream-secret"}).status_code
-            == 401
-        )
+        assert c.get(HTTP_PATH + "/healthz").json() == {"status": "ok"}  # what the tunnel reaches
+        assert c.post(HTTP_PATH, json={}).status_code == 403
+        # Neither upstream's bearer nor the RomM token is an MCP credential.
+        for auth in ("Bearer " + "a" * 48, "Bearer upstream-secret"):
+            assert c.post(HTTP_PATH, json={}, headers={"Authorization": auth}).status_code == 403
+        auth = {remote.ACCESS_HEADER: assertion()}
+        response = c.post(HTTP_PATH, json={}, headers={**auth, "Host": "evil.example"})
+        assert response.status_code == 421
+        response = c.post(HTTP_PATH, json={}, headers={**auth, "Origin": "https://evil.example"})
+        assert response.status_code == 403
+        assert "Origin" in response.text  # the transport's Origin check, past the Access one
 
 
 async def test_registration_readonly_and_typed_bounded_schema():
