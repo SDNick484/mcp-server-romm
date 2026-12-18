@@ -16,7 +16,8 @@ Two jobs, both here so that ``server.py`` stays close to upstream:
 
    - an exact match of a configured secret (raw, JSON-escaped, or URL-encoded);
    - a string under a credential-like key (``token``, ``password``, ``secret``, ``cookie``,
-     ``authorization``, ``api key``), wherever it sits in the result;
+     ``authorization``, ``api key``, ``credential``, ``private key``), wherever it sits in the
+     result;
    - the credential shapes ``logsafe.redact_secrets`` knows (bearer tokens, JWTs, ``?token=``
      query parameters, PEM blocks, and so on).
 
@@ -68,8 +69,11 @@ SECRET_FIELDS = (
 
 # A key whose string value is a credential, wherever it appears in a result. Matched anywhere in
 # the key, case-insensitively, so "access_token", "Set-Cookie" and "x-api-key" all count.
+# "credential" is the TURN password in RomM's netplay ICE servers (GET /api/config, behind
+# ROMM_ALLOW_ADMIN; docs/SECURITY-REVIEW.md, S4).
 CREDENTIAL_KEY = re.compile(
-    r"token|password|passwd|secret|cookie|authorization|api[-_ ]?key", re.IGNORECASE
+    r"token|password|passwd|secret|cookie|authorization|api[-_ ]?key|credential|private[-_ ]?key",
+    re.IGNORECASE,
 )
 
 
