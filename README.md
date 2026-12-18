@@ -497,6 +497,26 @@ on every interface and therefore refuses to start without `CF_ACCESS_TEAM_DOMAIN
 `CF_ACCESS_AUD`. Pass the desired `ROMM_ALLOW_*` variables into the container explicitly with `-e`.
 The image runs as UID/GID 1000 and requires no database, persistent volume, or Kubernetes access.
 
+## Keeping up with RomM
+
+Tested against RomM **5.3.1, 5.4.0, and 5.5.2**; 5.5.2's full OpenAPI document is recorded in
+`tests/fixtures/`. Each curated tool's endpoints are declared in
+`src/romm_mcp/curated/endpoints.py`, keyed on method and path (operation IDs change when upstream
+renames a function), with the query parameters and body properties it sends and the switches
+`Catalog.requirements()` gives it. Two checks read that manifest:
+
+- `tests/test_endpoint_manifest.py`, offline, in the normal gate: every curated module's literal
+  requests are declared, and the manifest holds against the recorded 5.5.2 document.
+- `.github/workflows/romm-drift.yml`: starts the latest RomM release's container, takes its
+  OpenAPI document, and runs `scripts/check_romm_api.py` against it. On pull requests that touch
+  the curated tools it fails on drift; every Monday it opens or updates one `RomM API drift` issue.
+  It needs Docker Hub and GitHub, so a failure in its fetch step is the network: re-run it.
+  Run the script by hand with `--schema openapi.json`.
+
+`tests/test_live.py` is for your own instance: set `ROMM_LIVE_URL` and `ROMM_LIVE_TOKEN` and run
+`uv run pytest tests/test_live.py`. It sends only `GET` requests (the test fails on any other), and
+it never runs when `CI` is set.
+
 ## Development
 
 ```sh

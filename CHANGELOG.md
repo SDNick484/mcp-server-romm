@@ -9,6 +9,12 @@ PyPI as `mcp-server-romm` yet.
 
 ### Added
 
+- Drift check against RomM: `src/romm_mcp/curated/endpoints.py` declares each curated tool's endpoints
+  (method, path, query parameters, body properties, and `Catalog.requirements()`), `tests/test_endpoint_manifest.py`
+  fails on an undeclared call or a manifest the recorded 5.5.2 document contradicts, and
+  `scripts/check_romm_api.py` with the `romm-drift` workflow checks the latest release on pull
+  requests and weekly (one issue). `tests/test_live.py` is an opt-in, read-only test against your
+  own RomM (`ROMM_LIVE_URL`, `ROMM_LIVE_TOKEN`).
 - The OpenRC deploy layout of the sibling servers, in `deploy/`: `alpine/install.sh` (service user
   `mcp-romm`, code in `/opt/mcp-server-romm`, settings in `/etc/mcp-server-romm/env`, data in
   `/var/lib/mcp-server-romm`; a rerun upgrades and keeps both), the init script, `run.sh`,
