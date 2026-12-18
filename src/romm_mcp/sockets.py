@@ -14,6 +14,8 @@ import aiohttp
 import socketio
 from mcp.server.mcpserver.exceptions import ToolError
 
+from .tasks import spawn_task
+
 MAX_BYTES = 16_384
 MAX_SESSIONS = 4
 MAX_PENDING_ACKS = 20
@@ -292,8 +294,11 @@ class SocketAPI:
                 ) from None
             identifier = secrets.token_urlsafe(24)
             self.sessions[identifier] = session
+            # spawn_task (shared tasks.py), not a bare create_task: the loop holds tasks weakly, so
+            # an unreferenced close could be collected before it disconnects (SECURITY-REVIEW S2).
             session.expiry = asyncio.get_running_loop().call_later(
-                SESSION_TTL, lambda: asyncio.create_task(self.close(identifier))
+                SESSION_TTL,
+                lambda: spawn_task(self.close(identifier), name="romm-socket-expiry"),
             )
         return {"session_id": identifier, "service": service, "expires_in_seconds": SESSION_TTL}
 

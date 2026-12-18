@@ -112,6 +112,16 @@ class Catalog:
                     )
                 )
             )
+            # RomM 5.5 snapshot sync (docs/SECURITY-REVIEW.md, S1). Listing a channel's current
+            # snapshot records it as the one the device knows, which a later push without
+            # expected_current_id is checked against: a "read" could hide a save conflict.
+            # Whether a page shows the current depends on RomM's data, so every listing counts.
+            or (op.method == "get" and op.path in ("/api/snapshots", "/api/channels"))
+            or (
+                op.method == "get"
+                and op.path == "/api/snapshots/{id}"
+                and str(q.get("hold", False)).strip().lower() not in ("false", "0", "none", "")
+            )
         )
 
     def requirements(self, op, query=None):
@@ -314,6 +324,16 @@ class Catalog:
             corrections.append(
                 "session_id, or device_id with optimistic not false, changes sync state; use "
                 "romm_api_write and ROMM_ALLOW_WRITES."
+            )
+        if op.method == "get" and op.path in ("/api/snapshots", "/api/channels"):
+            corrections.append(
+                "Listing a channel's current snapshot records it as the one the device knows, "
+                "which changes save sync state; use romm_api_write and ROMM_ALLOW_WRITES."
+            )
+        if op.method == "get" and op.path == "/api/snapshots/{id}":
+            corrections.append(
+                "hold=true records the snapshot as the device's held one, which changes save sync "
+                "state; use romm_api_write and ROMM_ALLOW_WRITES."
             )
         return {
             "operation": self.summary(op),

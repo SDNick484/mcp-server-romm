@@ -204,7 +204,10 @@ mistake, not against a determined caller: ask the person before setting it. It i
 Read-only mode means upstream mutations are blocked, not that every GET is safe.
 RomM's OpenID GETs, memory-card version listing, and task-status GET change state.
 Reading save content also changes sync state when `session_id` is supplied, or when
-`device_id` is supplied without `optimistic=false`. These calls require
+`device_id` is supplied without `optimistic=false`. In RomM 5.5, listing snapshots or channels
+(`GET /api/snapshots`, `GET /api/channels`) records the channel's current snapshot as the one the
+device knows, and `GET /api/snapshots/{id}` with `hold=true` records a held snapshot, so a "read"
+could hide a save conflict from the device's next push. These calls require
 `romm_api_write` and the applicable switches. Some file, admin, and auth reads need
 their category switch even without writes enabled. Artifact creation/append requires
 both files and writes; deleting a local artifact requires only files.
@@ -359,7 +362,8 @@ export ROMM_TOKEN_FILE=$HOME/.config/mcp-server-romm/romm-token
   one is added. `ROMM_DEVICE_TOKEN` is read from the environment or its file only.
 - Redaction: every tool result and error, and every log line (stderr only), has the configured
   secret values hidden, in their raw, JSON-escaped, and URL-encoded forms, plus strings under
-  credential-like keys (`token`, `password`, `secret`, `cookie`, `authorization`, `api key`) and
+  credential-like keys (`token`, `password`, `secret`, `cookie`, `authorization`, `api key`,
+  `credential`, `private key`) and
   recognizable credential shapes (bearer tokens, JWTs, `?token=` parameters, PEM blocks). Values
   shorter than four characters are not matched by value. This is a second line of defense, not a
   license to put a secret in a place it should not be: RomM can return a value the filters do not
@@ -513,6 +517,16 @@ A published port arrives on the container's own interface, not its loopback, so 
 on every interface and therefore refuses to start without `CF_ACCESS_TEAM_DOMAIN` and
 `CF_ACCESS_AUD`. Pass the desired `ROMM_ALLOW_*` variables into the container explicitly with `-e`.
 The image runs as UID/GID 1000 and requires no database, persistent volume, or Kubernetes access.
+
+## Security review and going live
+
+- [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md): the server read as attack surface (switches
+  and tiers, the Access path, redaction, artifact and WebDAV paths, RomM text reaching the model,
+  dependencies), what was fixed with a test for each, and what is left with its severity, a
+  scenario, and a suggested fix.
+- [docs/DEPLOY-CHECKLIST.md](docs/DEPLOY-CHECKLIST.md): the steps to take the service live, in
+  order: the RomM token, the install, the env file, Cloudflare Tunnel and Access, the connector, and
+  the checks after.
 
 ## Keeping up with RomM
 

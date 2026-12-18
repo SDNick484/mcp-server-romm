@@ -10,6 +10,8 @@ folder is text for the owner to add, not a call to ``POST /api/config/system/pla
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 from typing import Any
 
 from mcp.types import ToolAnnotations
@@ -51,6 +53,22 @@ def _supported_slug(entry: dict[str, Any]) -> str:
     return short(entry.get("slug") or entry.get("fs_slug"))
 
 
+# What may stand in config.yml unquoted: letters, digits, and a few plain separators, starting with
+# a letter or digit. Anything else is written as a double-quoted scalar.
+PLAIN_YAML = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9 ._+()-]*[A-Za-z0-9._+()-])?")
+
+
+def yaml_scalar(text: str) -> str:
+    """``text`` as one YAML scalar the owner can paste into config.yml as is.
+
+    A folder name comes from the library's disk, so it is untrusted: a name holding a newline, a
+    ``:`` or a ``#`` would otherwise add or change config.yml lines when the suggestion is pasted
+    (docs/SECURITY-REVIEW.md, S5). A JSON string is also a valid YAML double-quoted scalar, with
+    every control character escaped.
+    """
+    return text if PLAIN_YAML.fullmatch(text) else json.dumps(text, ensure_ascii=True)
+
+
 def suggest_binding(folder: str, supported: list[dict[str, Any]]) -> dict[str, Any]:
     """The ``config.yml`` binding to add for ``folder``, from RomM's supported platforms."""
     key = folder.casefold()
@@ -78,7 +96,7 @@ def suggest_binding(folder: str, supported: list[dict[str, Any]]) -> dict[str, A
         return {
             "folder": folder,
             "slug": slug,
-            "binding": f"system:\n  platforms:\n    {folder}: {slug}",
+            "binding": f"system:\n  platforms:\n    {yaml_scalar(folder)}: {yaml_scalar(slug)}",
             "advice": "Add this to config.yml, then scan.",
         }
     near = sorted(

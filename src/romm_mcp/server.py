@@ -93,8 +93,27 @@ class Settings:
             romm_session_cookie=secret_files.read_secret("ROMM_SESSION_COOKIE"),
             romm_device_token=secret_files.read_secret("ROMM_DEVICE_TOKEN"),
             transfer_directory=os.getenv("ROMM_TRANSFER_DIRECTORY") or None,
-            max_transfer_bytes=int(os.getenv("ROMM_MAX_TRANSFER_BYTES", "67108864")),
+            max_transfer_bytes=positive_int("ROMM_MAX_TRANSFER_BYTES", 67108864),
         )
+
+
+def positive_int(name: str, default: int) -> int:
+    """An integer setting above zero, or a startup error that names the variable.
+
+    A bare ``int()`` failed with "invalid literal for int()", which named neither the variable nor
+    the fix, and accepted 0 and negatives, which failed later, when a client first connected
+    (docs/SECURITY-REVIEW.md, S3).
+    """
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value <= 0:
+        raise ValueError(f"{name} must be a whole number above 0 (got {raw[:40]!r}).")
+    return value
 
 
 # What the model is told about this server (MCP server instructions). The first paragraph is

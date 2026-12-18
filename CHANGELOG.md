@@ -103,3 +103,21 @@ PyPI as `mcp-server-romm` yet.
   `--transport`, `--host`, `MCP_TRANSPORT`, `MCP_HOST`, `MCP_PORT`, `MCP_ALLOWED_HOSTS`, and
   `MCP_ALLOWED_ORIGINS`. Cloudflare Access and the shared settings replace them (README, "Upstream's
   HTTP mode, removed"); setting any of them now refuses startup instead of being ignored. The MCP endpoint moves from `/mcp` to `/romm/mcp`.
+
+### Security
+
+- `docs/SECURITY-REVIEW.md`: the server read as attack surface, with each finding's severity and
+  scenario, what this release fixes, and what is left for the owner to accept or schedule.
+  `docs/DEPLOY-CHECKLIST.md`: the ordered steps to take the service live. `tests/test_security_review.py`
+  holds one test per fix and pins the curated tools' documented narrowings of the generic gates.
+- RomM 5.5 snapshot reads that record sync state now need `romm_api_write` and `ROMM_ALLOW_WRITES`:
+  `GET /api/snapshots`, `GET /api/channels`, and `GET /api/snapshots/{id}` with `hold`. Through
+  `romm_api_read` they could mark a snapshot as the one a device knows, with no switch on.
+- An expiring Socket.IO session is closed by a task the shared `spawn_task` keeps alive, not an
+  unreferenced `asyncio.create_task`.
+- An unusable `ROMM_MAX_TRANSFER_BYTES` (not a number, zero, or negative) is a startup error that
+  names the variable.
+- Result redaction also hides strings under `credential` and `private key` fields, such as the TURN
+  credential in RomM's netplay ICE servers (`GET /api/config`, behind `ROMM_ALLOW_ADMIN`).
+- `library_health` quotes a folder name in its suggested `config.yml` binding unless it is plain
+  text, so a name with `:`, `#`, or a line break cannot change the lines the owner pastes.
