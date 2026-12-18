@@ -17,9 +17,11 @@ from pydantic import Field
 from starlette.responses import JSONResponse
 
 from . import __version__
+from . import secrets as secret_files
 from .api import APIRequest, FullAPI, bounded
 from .catalog import Catalog, Operation
 from .client import RomMClient
+from .logsafe import setup_logging
 from .models import (
     Collection,
     CollectionDetail,
@@ -67,8 +69,8 @@ class Settings:
 
         return cls(
             romm_url=os.getenv("ROMM_URL", ""),
-            romm_token=os.getenv("ROMM_TOKEN", ""),
-            auth_token=os.getenv("MCP_AUTH_TOKEN", ""),
+            romm_token=secret_files.read_secret("ROMM_TOKEN"),
+            auth_token=secret_files.read_secret("MCP_AUTH_TOKEN"),
             allowed_hosts=values("MCP_ALLOWED_HOSTS", "localhost:*,127.0.0.1:*,[::1]:*"),
             allowed_origins=values("MCP_ALLOWED_ORIGINS", ""),
             **{
@@ -76,9 +78,9 @@ class Settings:
                 for key in ("writes", "destructive", "admin", "auth", "files", "tasks", "realtime")
             },
             romm_username=os.getenv("ROMM_USERNAME", ""),
-            romm_password=os.getenv("ROMM_PASSWORD", ""),
-            romm_session_cookie=os.getenv("ROMM_SESSION_COOKIE", ""),
-            romm_device_token=os.getenv("ROMM_DEVICE_TOKEN", ""),
+            romm_password=secret_files.read_secret("ROMM_PASSWORD"),
+            romm_session_cookie=secret_files.read_secret("ROMM_SESSION_COOKIE"),
+            romm_device_token=secret_files.read_secret("ROMM_DEVICE_TOKEN"),
             transfer_directory=os.getenv("ROMM_TRANSFER_DIRECTORY") or None,
             max_transfer_bytes=int(os.getenv("ROMM_MAX_TRANSFER_BYTES", "67108864")),
         )
@@ -369,6 +371,9 @@ def create_server(settings: Settings) -> MCPServer:
             return await socket.listen(session_id, seconds, max_events)
         return await socket.close(session_id)
 
+    # Secrets (task 5): redact every tool result and error, and log lines. One hook, in secrets.py.
+    secret_files.install(mcp, settings)
+
     @mcp.custom_route("/healthz", methods=["GET"])
     async def health(request):
         return JSONResponse({"status": "ok"})
@@ -409,11 +414,11 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> None:
     parser.add_argument("--host", default=os.getenv("MCP_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.getenv("MCP_PORT", "8080")))
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.WARNING)
+    setup_logging(logging.WARNING)  # stderr, secrets and addresses redacted (logsafe)
     # Never emit upstream URL/header details to logs or protocol stdout.
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    settings = Settings.from_env()
     try:
+        settings = Settings.from_env()  # a bad secret file is a startup error, not a traceback
         if args.transport == "stdio":
             create_server(settings).run(transport="stdio")
         else:

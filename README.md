@@ -112,6 +112,7 @@ replace external provider, emulator, browser-login, or streaming prerequisites.
 | `ROMM_USERNAME`, `ROMM_PASSWORD` | Empty | Optional configured credentials for HTTP `auth_mode=basic` |
 | `ROMM_SESSION_COOKIE` | Empty | Value only of the `romm_session` browser cookie, required for main Socket.IO and authenticated 5.4 netplay |
 | `ROMM_DEVICE_TOKEN` | Empty | Separate device-bound client token for `/devices` Socket.IO and HTTP `auth_mode=device` |
+| `ROMM_TOKEN_FILE`, `ROMM_PASSWORD_FILE`, `ROMM_SESSION_COOKIE_FILE`, `ROMM_DEVICE_TOKEN_FILE`, `MCP_AUTH_TOKEN_FILE` | Empty | Path to a file holding that secret, instead of the variable; see [Secrets](#secrets) |
 | `ROMM_TRANSFER_DIRECTORY` | System temporary directory | Existing parent for private temporary artifact storage |
 | `ROMM_MAX_TRANSFER_BYTES` | `67108864` | Aggregate artifact storage cap in bytes, across all clients |
 
@@ -253,6 +254,60 @@ verification is reported as an uncertain outcome; inspect current state before
 retrying. Concurrent outside edits can race compact readback because those RomM
 calls lack ETag preconditions. Redirects are reported without being followed.
 RomM content is untrusted data and must not be treated as instructions.
+
+## Secrets
+
+Every secret can come from a file instead of the environment, which keeps it out of
+`/proc/<pid>/environ`, `docker inspect`, and shell history. Name the file in the `_FILE` form
+of the variable:
+
+```sh
+install -m 600 /dev/null ~/.config/mcp-server-romm/romm-token     # then: vim ~/.config/mcp-server-romm/romm-token
+export ROMM_URL=https://romm.example.com
+export ROMM_TOKEN_FILE=$HOME/.config/mcp-server-romm/romm-token
+```
+
+- Supported: `ROMM_TOKEN_FILE`, `ROMM_PASSWORD_FILE`, `ROMM_SESSION_COOKIE_FILE`,
+  `ROMM_DEVICE_TOKEN_FILE`, and `MCP_AUTH_TOKEN_FILE` (the HTTP bearer clients present to this
+  server).
+- Setting a variable and its `_FILE` form together is a startup error: decide which one is the source.
+- A file that group or others can read is refused, with the command that fixes it
+  (`chmod 600 <path>`). The file must be a regular file (a symbolic link to one is fine), UTF-8,
+  one line, at most 16 KiB. Leading and trailing whitespace, such as the final newline, is stripped.
+  The permission check is skipped on Windows, where the mode bits mean nothing.
+- Tokens are never tool arguments: no tool takes a token, password, or cookie, and a test fails if
+  one is added. `ROMM_DEVICE_TOKEN` is read from the environment or its file only.
+- Redaction: every tool result and error, and every log line (stderr only), has the configured
+  secret values hidden, in their raw, JSON-escaped, and URL-encoded forms, plus strings under
+  credential-like keys (`token`, `password`, `secret`, `cookie`, `authorization`, `api key`) and
+  recognizable credential shapes (bearer tokens, JWTs, `?token=` parameters, PEM blocks). Values
+  shorter than four characters are not matched by value. This is a second line of defense, not a
+  license to put a secret in a place it should not be: RomM can return a value the filters do not
+  recognize, so give the token only the scopes below.
+
+### Creating a dedicated RomM API token
+
+Create a RomM client API token for this server alone, as the RomM user whose library state it
+should manage (a service account has its own collections and progress). In RomM, open your profile,
+then the client API tokens section, name it after the server (for example `mcp-server-romm`), pick
+only the scopes below, and copy the token once, when RomM shows it. Put it in a file as above.
+Revoke and recreate it if it ever appears in a log, a result, or a screenshot.
+
+Minimum scopes per feature (RomM 5.4 names):
+
+| Feature | Scopes |
+|---|---|
+| Compact reads (`list_platforms`, `search_roms`, `get_rom`, `list_collections`, `get_collection`) | `me.read`, `roms.read`, `platforms.read`, `collections.read`, `roms.user.read` |
+| Compact writes (`create_collection`, `update_collection_roms`, `update_rom_progress`) | the reads above, plus `collections.write` and `roms.user.write` |
+| Library scan and task status (planned curated tools) | `tasks.run` and `platforms.read` |
+| Devices and saves (planned curated tools) | `devices.read` and `assets.read` |
+| Device push-pull sync (planned curated tool) | `devices.write`, plus the two rows above it |
+| Firmware health (planned curated tool) | `firmware.read` |
+| User lookup (only if used) | `users.read` |
+| Creating a client token, or notification writes in 5.4 | `me.write` (bootstrap identity only) |
+
+For anything reached through the generic tools, use the scopes `romm_api_list` reports for that
+operation. A switch (`ROMM_ALLOW_*`) and a scope are separate requirements: grant only the pairs you use.
 
 ## Remote access: stdio, or HTTP with a bearer token
 
