@@ -78,7 +78,7 @@ jobs:
       - name: Scan the runtime dependencies
         run: uv run --no-sync pip-audit --path "$RUNTIME_SITE" --progress-spinner off
 
-  # Upstream's container check, kept until deploy/docker/ replaces it: the image builds, runs as a
+  # The container (deploy/docker/Dockerfile) as upstream's check ran it: the image builds, runs as a
   # non-root user on a read-only filesystem, answers /healthz, and refuses an unauthenticated MCP request.
   image:
     runs-on: ubuntu-latest
@@ -91,6 +91,7 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: deploy/docker/Dockerfile
           push: false
           load: true
           tags: mcp-server-romm:ci
@@ -125,6 +126,43 @@ jobs:
           fi
           grep -q "without Cloudflare Access" <<<"$out"
           docker run --rm --read-only mcp-server-romm:ci --help
+
+  # The OpenRC install (deploy/alpine/): in a stock python:3.12-alpine container, install.sh lays the
+  # service out, a reinstall keeps settings and data, OpenRC starts and stops it, the full test suite
+  # passes on musl, an MCP session works over HTTP, and Access settings in the env file take effect.
+  alpine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/src" -w /src python:3.12-alpine sh deploy/alpine/smoke-test.sh
+
+  # Alpine release: deploy/release/rehearse.sh. The deployer only deploys commits whose checks passed,
+  # so this job is what keeps a broken build script or init script off the host.
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm -v "$PWD:/src:ro" alpine:3.24 sh /src/deploy/release/rehearse.sh
+
+  # The image's own smoke test (deploy/docker/smoke-test.sh): non-root, this version, and
+  # `serve --http` answers /healthz inside the container. The `image` job above checks Access.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -f deploy/docker/Dockerfile -t mcp-server-romm .
+      - run: |
+          version=$(python3 -c 'import re, pathlib; print(re.search(r"__version__ = \"(.+)\"", pathlib.Path("src/romm_mcp/__init__.py").read_text())[1])')
+          sh deploy/docker/smoke-test.sh mcp-server-romm 8719 "$version"
 
   # The files shared with the sibling servers (shared.lock lists the source; scripts/sync_shared.py
   # and the modules and tests it writes) must match mcp-server-shared, the source of truth. On pushes

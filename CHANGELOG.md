@@ -9,6 +9,15 @@ PyPI as `mcp-server-romm` yet.
 
 ### Added
 
+- The OpenRC deploy layout of the sibling servers, in `deploy/`: `alpine/install.sh` (service user
+  `mcp-romm`, code in `/opt/mcp-server-romm`, settings in `/etc/mcp-server-romm/env`, data in
+  `/var/lib/mcp-server-romm`; a rerun upgrades and keeps both), the init script, `run.sh`,
+  `env.example` (every `ROMM_*`, `MCP_*`, and `CF_ACCESS_*` variable, every switch off), the shared
+  `commit.sh`, `app.toml` and `release/` for ha-deploy, and `docker/`. The README gains the install
+  section. CI adds the `alpine`, `release`, and `docker` jobs.
+- `library_health`: one read-only report of unidentified ROMs (counts per platform and a sample),
+  platform folders RomM has not matched (with the `config.yml` binding to add), firmware records
+  missing from disk, and platforms with no firmware added. Bounded, needs no switch.
 - Packaged as `mcp-server-romm`, with the `mcp-server-romm` command (`serve`, the default, and
   `--version`) and `python -m romm_mcp`. Upstream's `romm-mcp` command still works. The version
   lives in `src/romm_mcp/__init__.py`.
@@ -51,6 +60,10 @@ PyPI as `mcp-server-romm` yet.
   `romm_socket` for the `scan` event (`romm_api_read` refuses destructive operations). The
   curated-tool registry, `src/romm_mcp/curated/__init__.py`: one line per tool naming its switch;
   a tool whose switch is off is not listed and refuses at call time. Tool-list tests derive from it.
+- Curated tools `scan_platform` (a quick scan of one platform through `POST /api/tasks/scan`, RomM
+  5.4 or later; the scan type and the one platform are fixed, so no argument selects a full,
+  complete, or hash rescan) and `task_status` (one task by job ID, read only), both behind
+  `ROMM_ALLOW_SCAN`.
 
 ### Changed
 

@@ -93,7 +93,10 @@ REGISTRY: tuple[Curated, ...] = (
     Curated("collection_remove_games", "collections", "allow_writes"),
     Curated("collections_for_user", "collections", None),
     # Scan and task status (#9)
+    Curated("scan_platform", "scan", "allow_scan"),
+    Curated("task_status", "scan", "allow_scan"),
     # Library health (#10)
+    Curated("library_health", "health", None),
     # Devices and saves (#11)
 )
 
