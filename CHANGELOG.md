@@ -9,6 +9,9 @@ PyPI as `mcp-server-romm` yet.
 
 ### Added
 
+- `library_health`: one read-only report of unidentified ROMs (counts per platform and a sample),
+  platform folders RomM has not matched (with the `config.yml` binding to add), firmware records
+  missing from disk, and platforms with no firmware added. Bounded, needs no switch.
 - Packaged as `mcp-server-romm`, with the `mcp-server-romm` command (`serve`, the default, and
   `--version`) and `python -m romm_mcp`. Upstream's `romm-mcp` command still works. The version
   lives in `src/romm_mcp/__init__.py`.

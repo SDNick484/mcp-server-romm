@@ -70,6 +70,7 @@ tool listing.
 | `create_collection` | Create a private collection, verified by readback; requires writes |
 | `update_collection_roms` | Atomically add/remove membership, verified by readback; requires writes |
 | `update_rom_progress` | Change supplied progress fields, verified by readback; requires writes |
+| `library_health` | Read-only report: unidentified ROMs, unmatched folders with the config.yml binding to add, firmware gaps |
 | `romm_api_list` | Search all HTTP operations, scopes, required switches, and enabled status |
 | `romm_api_describe` | Inspect one operation and resolve component schemas on demand |
 | `romm_api_read` | Invoke an enabled HTTP read by its discovered operation ID |
