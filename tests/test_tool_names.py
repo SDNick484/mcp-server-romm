@@ -50,6 +50,9 @@ CURATED: dict[str, tuple[str | None, str]] = {
     # Library health (#10)
     "library_health": (None, "read"),
     # Devices and saves (#11)
+    "devices": (None, "read"),
+    "save_status": (None, "read"),
+    "device_sync": ("allow_sync", "everyday"),
 }
 
 

@@ -98,6 +98,9 @@ REGISTRY: tuple[Curated, ...] = (
     # Library health (#10)
     Curated("library_health", "health", None),
     # Devices and saves (#11)
+    Curated("devices", "sync", None),
+    Curated("save_status", "sync", None),
+    Curated("device_sync", "sync", "allow_sync"),
 )
 
 

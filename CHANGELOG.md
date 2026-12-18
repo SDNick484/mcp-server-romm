@@ -64,6 +64,10 @@ PyPI as `mcp-server-romm` yet.
   5.4 or later; the scan type and the one platform are fixed, so no argument selects a full,
   complete, or hash rescan) and `task_status` (one task by job ID, read only), both behind
   `ROMM_ALLOW_SCAN`.
+- Curated `devices`, `save_status`, and `device_sync` (`src/romm_mcp/curated/sync.py`): devices with
+  sync mode, last seen, online, and latest sync session; one game's latest saves per device and slot;
+  and push-pull for one `push_pull` device behind `ROMM_ALLOW_SYNC`, reporting RomM's answer without
+  claiming the sync finished. The reads use only state-neutral `GET`s; RomM exposes no pending conflicts.
 
 ### Changed
 

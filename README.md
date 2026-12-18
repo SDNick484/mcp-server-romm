@@ -112,6 +112,9 @@ tool listing.
 | `library_health` | Read-only report: unidentified ROMs, unmatched folders with the config.yml binding to add, firmware gaps |
 | `scan_platform` | Quick-scan one platform for new files, never a full rescan; requires scan |
 | `task_status` | Read one task by job ID (a scan's progress and counters); requires scan |
+| `devices` | Sync devices: sync mode, last seen, online, latest sync session; reads only (RomM exposes no pending conflicts) |
+| `save_status` | One game's saves for the token's user, latest per uploading device and per slot; reads only |
+| `device_sync` | Ask RomM to push-pull one `push_pull` device now and report its answer; requires `ROMM_ALLOW_SYNC` |
 | `romm_api_list` | Search all HTTP operations, scopes, required switches, and enabled status |
 | `romm_api_describe` | Inspect one operation and resolve component schemas on demand |
 | `romm_api_read` | Invoke an enabled HTTP read by its discovered operation ID |
