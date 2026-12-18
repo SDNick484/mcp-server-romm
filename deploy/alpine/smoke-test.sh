@@ -18,7 +18,7 @@ trap report EXIT
 
 STEP='install'
 apk add --no-cache openrc curl >/dev/null
-sh deploy/alpine/install.sh /src
+sh /src/deploy/alpine/install.sh /src
 
 PREFIX=/opt/mcp-server-romm
 ETC=/etc/mcp-server-romm
@@ -28,7 +28,9 @@ STEP='pytest on musl'
 "$PREFIX/venv/bin/pip" install --quiet "/src" --group /src/pyproject.toml:dev
 STEP_LOG=/tmp/pytest.log
 cd /src
-"$PREFIX/venv/bin/pytest" -q -p no:cacheprovider -rf >"$STEP_LOG" 2>&1 || { cat "$STEP_LOG"; false; }
+# The tests run in the installed venv, beside the COMMIT stamp install.sh wrote; point the health
+# body at a file that is not there so they see what they see in CI's plain checkout.
+MCP_COMMIT_FILE=/nonexistent "$PREFIX/venv/bin/pytest" -q -p no:cacheprovider -rf >"$STEP_LOG" 2>&1 || { cat "$STEP_LOG"; false; }
 tail -n 3 "$STEP_LOG"
 cd /
 STEP_LOG=''
@@ -43,7 +45,7 @@ STEP='reinstall keeps settings and data'
 # Re-running the installer is the upgrade path: it must not touch an edited env or the data.
 echo '# smoke marker' >>"$ETC/env"
 su -s /bin/sh mcp-romm -c "echo marker >$STATE/transfer/marker"
-sh deploy/alpine/install.sh /src
+sh /src/deploy/alpine/install.sh /src
 grep -q '^# smoke marker$' "$ETC/env"
 [ "$(cat $STATE/transfer/marker)" = marker ]
 
