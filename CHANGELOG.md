@@ -9,6 +9,10 @@ PyPI as `mcp-server-romm` yet.
 
 ### Added
 
+- Server instructions that say what this server is for (the library, catalog, collections, saves, and
+  sync), hand launching and playing to the MiSTer FPGA and Batocera servers, and explain RomM device
+  sync versus a MiSTer server's save backup. The generic `romm_api_*` and `romm_socket` tools say they
+  are the fallback. A test pins that curated tools list before the generic ones. README "Works with".
 - The OpenRC deploy layout of the sibling servers, in `deploy/`: `alpine/install.sh` (service user
   `mcp-romm`, code in `/opt/mcp-server-romm`, settings in `/etc/mcp-server-romm/env`, data in
   `/var/lib/mcp-server-romm`; a rerun upgrades and keeps both), the init script, `run.sh`,

@@ -87,9 +87,26 @@ in committed client configuration.
 For one URL that Claude Code, Claude Desktop, and the mobile app all use, run it as an HTTP service
 behind Cloudflare Access and add it as a connector: see [Remote access](#remote-access-stdio-or-http-behind-cloudflare-access).
 
+## Works with
+
+This server answers questions about the library and keeps its records: finding games, collections,
+play progress, saves, device sync, and scans. It does not play anything. The server's instructions
+tell the model where the hand-off is.
+
+| To do this | Use |
+|---|---|
+| Find a game, manage collections, check library health, scan, read save or sync status | this server |
+| Launch or play a game on a MiSTer FPGA | a MiSTer FPGA server such as [mcp-server-misterfpga](https://github.com/SDNick484/mcp-server-misterfpga) |
+| Launch or play on a Batocera machine such as an arcade cabinet | a Batocera server such as [mcp-server-batocera](https://github.com/SDNick484/mcp-server-batocera) |
+| Back up a MiSTer's save files | the MiSTer FPGA server |
+| Sync saves between devices registered with RomM | this server (`device_sync`) |
+
+RomM device sync and the MiSTer server's save backup are separate: RomM syncs the devices it knows
+about, and the MiSTer server copies the files on the MiSTer. One does not stand in for the other.
+
 ## Tools
 
-With no switch on, the server advertises the ten tools below that need none.
+With no switch on, the server advertises only the tools below whose row names no switch.
 `ROMM_ALLOW_WRITES` adds upstream's four write tools, and a curated tool is listed only while the
 switch its row names is on. Curated tools list after the compact tools and before the generic
 `romm_api_*` ones, here and in the server's tool list. HTTP operations are discovered on demand
@@ -175,7 +192,7 @@ does one fixed thing, instead of opening a category. They never count toward a g
 or socket event: the generic scan (`POST /api/tasks/scan`, or the socket `scan` event) still needs
 writes, tasks, files, and destructive access, and the generic push-pull still needs writes and
 tasks, whichever narrow switch is on. A curated tool whose switch is off is not listed, and refuses
-if called anyway. Until the scan and sync tools are added, these two switches register nothing.
+if called anyway. `ROMM_ALLOW_SCAN` registers `scan_platform` and `task_status`; `ROMM_ALLOW_SYNC` registers `device_sync`.
 
 **Destructive operations also need `confirm=true`**, on top of their switches: every generic
 operation whose required switches include `ROMM_ALLOW_DESTRUCTIVE` (through `romm_api_write`;
@@ -362,10 +379,10 @@ Minimum scopes per feature (RomM 5.4 names):
 |---|---|
 | Compact reads (`list_platforms`, `search_roms`, `get_rom`, `list_collections`, `get_collection`) | `me.read`, `roms.read`, `platforms.read`, `collections.read`, `roms.user.read` |
 | Compact writes (`create_collection`, `update_collection_roms`, `update_rom_progress`) | the reads above, plus `collections.write` and `roms.user.write` |
-| Library scan and task status (planned curated tools) | `tasks.run` and `platforms.read` |
-| Devices and saves (planned curated tools) | `devices.read` and `assets.read` |
-| Device push-pull sync (planned curated tool) | `devices.write`, plus the two rows above it |
-| Firmware health (planned curated tool) | `firmware.read` |
+| Library scan and task status (`scan_platform`, `task_status`) | `tasks.run` and `platforms.read` |
+| Devices and saves (`devices`, `save_status`) | `devices.read` and `assets.read` |
+| Device push-pull sync (`device_sync`) | `devices.write`, plus the two rows above it |
+| Library health (`library_health`) | `firmware.read` |
 | User lookup (only if used) | `users.read` |
 | Creating a client token, or notification writes in 5.4 | `me.write` (bootstrap identity only) |
 
