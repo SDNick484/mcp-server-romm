@@ -53,9 +53,12 @@ behind Cloudflare Access and add it as a connector: see [Remote access](#remote-
 
 ## Tools
 
-The server advertises **10 tools by default**, or **14 with writes enabled**.
-HTTP operations are discovered on demand from the configured RomM OpenAPI schema,
-so hundreds of endpoint schemas do not inflate every MCP tool listing.
+With no switch on, the server advertises the ten tools below that need none.
+`ROMM_ALLOW_WRITES` adds upstream's four write tools, and a curated tool is listed only while the
+switch its row names is on. Curated tools list after the compact tools and before the generic
+`romm_api_*` ones, here and in the server's tool list. HTTP operations are discovered on demand
+from the configured RomM OpenAPI schema, so hundreds of endpoint schemas do not inflate every MCP
+tool listing.
 
 | Tool | Purpose |
 |---|---|
@@ -107,6 +110,8 @@ replace external provider, emulator, browser-login, or streaming prerequisites.
 | `ROMM_ALLOW_FILES` | `false` | Binary transfers and file-affecting operations; permits artifact read/delete |
 | `ROMM_ALLOW_TASKS` | `false` | Task endpoints, exports, streaming mutations, refresh/redownload actions, and socket sends |
 | `ROMM_ALLOW_REALTIME` | `false` | Main/netplay/device Socket.IO connections |
+| `ROMM_ALLOW_SCAN` | `false` | Narrow: registers the curated scan tool (one platform, new files) and nothing else; unlocks no generic operation or socket event |
+| `ROMM_ALLOW_SYNC` | `false` | Narrow: registers the curated device sync tool (push-pull for one device) and nothing else; unlocks no generic operation |
 | `ROMM_USERNAME`, `ROMM_PASSWORD` | Empty | Optional configured credentials for HTTP `auth_mode=basic` |
 | `ROMM_SESSION_COOKIE` | Empty | Value only of the `romm_session` browser cookie, required for main Socket.IO and authenticated 5.4 netplay |
 | `ROMM_DEVICE_TOKEN` | Empty | Separate device-bound client token for `/devices` Socket.IO and HTTP `auth_mode=device` |
@@ -119,6 +124,20 @@ Switches are **additive**, checked on every invocation, and enabled by the value
 files, and destructive access; administrative mutation also needs admin access.
 The operation catalog reports the required switches. Token scopes and the upstream
 user's role remain separate requirements; a switch cannot override a RomM denial.
+
+`ROMM_ALLOW_SCAN` and `ROMM_ALLOW_SYNC` are **narrow**: each registers one curated tool, which
+does one fixed thing, instead of opening a category. They never count toward a generic operation
+or socket event: the generic scan (`POST /api/tasks/scan`, or the socket `scan` event) still needs
+writes, tasks, files, and destructive access, and the generic push-pull still needs writes and
+tasks, whichever narrow switch is on. A curated tool whose switch is off is not listed, and refuses
+if called anyway. Until the scan and sync tools are added, these two switches register nothing.
+
+**Destructive operations also need `confirm=true`**, on top of their switches: every generic
+operation whose required switches include `ROMM_ALLOW_DESTRUCTIVE` (through `romm_api_write`;
+`romm_api_read` refuses them), and the socket `scan` event. Without it the call is refused and
+says so. `confirm` is an argument the model sets, so it guards against a destructive call made by
+mistake, not against a determined caller: ask the person before setting it. It is not the shared
+`costly` tier's confirmation prompt (below), and the switches remain the real gate.
 
 Read-only mode means upstream mutations are blocked, not that every GET is safe.
 RomM's OpenID GETs, memory-card version listing, and task-status GET change state.
@@ -185,7 +204,7 @@ container's temporary filesystem to accommodate the configured transfer cap.
 captured response events without opening a connection. Use `open`, then `send` and
 `listen` with the same session handle, then `close`. Opening requires realtime;
 sending additionally requires writes and tasks. Starting a scan also requires files
-and destructive access. Capturing `logs:entry` needs admin.
+and destructive access, and `confirm=true`. Capturing `logs:entry` needs admin.
 
 Main events cover scan start/stop and activity start/heartbeat/stop. Netplay events
 cover room open/join/leave, WebRTC signaling/error, data messages, snapshots, and
@@ -210,7 +229,8 @@ inspect received events and HTTP state to verify its effects.
 
 New REST endpoints are discovered from the running server; restart MCP after an
 upstream upgrade to refresh its cached schema. Device install mutations require
-tasks and files. Scans require tasks, files, and destructive access. Save/state
+tasks and files. Scans require tasks, files, and destructive access, and `confirm=true`
+(`ROMM_ALLOW_SCAN` does not open this route). Save/state
 file renames require files. Audit history and notification-channel mutations
 require admin: an administrator-owned token can otherwise reach broader data or
 private-network notification destinations despite narrow declared scopes.
@@ -243,7 +263,7 @@ completion ranges 0 to 100. Private collection names are checked per owner to re
 accidental duplicates.
 
 Removing collection membership requires writes; deleting the collection itself also
-requires destructive access. Generic tools return structured MCP results.
+requires destructive access and `confirm=true`. Generic tools return structured MCP results.
 
 Generic HTTP mutations report **`verification: "not_performed"`**. HTTP success does
 not prove the intended state, so independently read it back when needed. Neither
@@ -342,10 +362,13 @@ Every tool has a tier (`@tier` in `server.py`, from shared `remote.py`):
   `romm_api_list`, `romm_api_describe`, `romm_api_read`.
 - **everyday**: `create_collection`, `update_collection_roms`, `update_rom_progress`,
   `romm_api_write`, and `romm_artifact` and `romm_socket`, which read and write under one name.
+- **curated tools**: `read` if they only read, `everyday` if they can change state
+  (`tests/test_tool_names.py` pins each one's tier).
 
 No tool is **costly**. Shared `remote.py` asks a person to confirm a costly call in an MCP
 elicitation prompt, and refuses it in any app that can't show one, which today is every Claude app
-but the Claude Code CLI. The write switches are the guard instead.
+but the Claude Code CLI. The write switches are the guard instead, with `confirm=true` on
+destructive operations.
 
 A person (an Access login with an email) may use every tool; so may this machine (stdio, or HTTP
 without Access). An **Access service token is refused (403) unless its client ID is in

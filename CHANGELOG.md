@@ -41,6 +41,13 @@ PyPI as `mcp-server-romm` yet.
   default). `romm_mcp.server.mcp` is the server with every tool registered, which the shared tier
   checks read.
 
+- Narrow switches `ROMM_ALLOW_SCAN` and `ROMM_ALLOW_SYNC`, each for one curated tool; neither
+  unlocks a generic operation or socket event. Destructive operations need `confirm=true` on top of
+  their switches: `romm_api_write` for operations that need `ROMM_ALLOW_DESTRUCTIVE`, and
+  `romm_socket` for the `scan` event (`romm_api_read` refuses destructive operations). The
+  curated-tool registry, `src/romm_mcp/curated/__init__.py`: one line per tool naming its switch;
+  a tool whose switch is off is not listed and refuses at call time. Tool-list tests derive from it.
+
 ### Changed
 
 - Logs go through the shared redacting stderr handler (`logsafe.setup_logging`) instead of
