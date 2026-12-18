@@ -41,6 +41,10 @@ PyPI as `mcp-server-romm` yet.
   default). `romm_mcp.server.mcp` is the server with every tool registered, which the shared tier
   checks read.
 
+- Curated collection tools `collection_add_games`, `collection_remove_games` (both need `ROMM_ALLOW_WRITES`), and
+  `collections_for_user`: games and collections by name, ambiguity refused with the candidates, and
+  the result says what was added, removed, already present, or not found. RomM lets a token change only
+  its own user's collections.
 - Narrow switches `ROMM_ALLOW_SCAN` and `ROMM_ALLOW_SYNC`, each for one curated tool; neither
   unlocks a generic operation or socket event. Destructive operations need `confirm=true` on top of
   their switches: `romm_api_write` for operations that need `ROMM_ALLOW_DESTRUCTIVE`, and

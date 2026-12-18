@@ -89,6 +89,9 @@ class Curated:
 
 REGISTRY: tuple[Curated, ...] = (
     # Collections (#8)
+    Curated("collection_add_games", "collections", "allow_writes"),
+    Curated("collection_remove_games", "collections", "allow_writes"),
+    Curated("collections_for_user", "collections", None),
     # Scan and task status (#9)
     # Library health (#10)
     # Devices and saves (#11)
