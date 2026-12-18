@@ -30,6 +30,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 from romm_mcp import cli, remote, secrets
 from romm_mcp.server import Settings, build_parser, create_http_app
+from test_tool_names import expected_tools
 
 # Async tests run on anyio's pytest plugin, like the shared tests (see tests/conftest.py).
 pytestmark = pytest.mark.anyio
@@ -154,7 +155,8 @@ async def test_a_result_containing_the_token_comes_back_redacted_over_http(romm)
 async def test_tools_work_over_http_with_a_valid_assertion(romm):
     fake, romm_url = romm
     async with serving(romm_url) as url, client(url, access(token())) as c:
-        assert len((await c.list_tools()).tools) == 14
+        listed = {tool.name for tool in (await c.list_tools()).tools}
+        assert listed == expected_tools(Settings(romm_url, "upstream-secret", allow_writes=True))
         found = await c.call_tool("search_roms", {"query": "Test", "limit": 1})
         assert not found.is_error
         assert found.structured_content["items"][0]["id"] == 42
