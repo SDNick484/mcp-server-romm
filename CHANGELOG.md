@@ -47,6 +47,10 @@ PyPI as `mcp-server-romm` yet.
   `romm_socket` for the `scan` event (`romm_api_read` refuses destructive operations). The
   curated-tool registry, `src/romm_mcp/curated/__init__.py`: one line per tool naming its switch;
   a tool whose switch is off is not listed and refuses at call time. Tool-list tests derive from it.
+- Curated tools `scan_platform` (a quick scan of one platform through `POST /api/tasks/scan`, RomM
+  5.4 or later; the scan type and the one platform are fixed, so no argument selects a full,
+  complete, or hash rescan) and `task_status` (one task by job ID, read only), both behind
+  `ROMM_ALLOW_SCAN`.
 
 ### Changed
 
