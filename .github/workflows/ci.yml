@@ -96,24 +96,34 @@ jobs:
           tags: mcp-server-romm:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Verify restricted container health and HTTP authentication
+      - name: Verify restricted container health and the Cloudflare Access check
         run: |
+          # Placeholder Access settings: no request here carries a valid assertion, so none reaches
+          # Cloudflare for keys, and every MCP request is refused with 403 before the MCP layer.
           docker run -d --name mcp-server-romm --read-only --cap-drop ALL \
             --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=16m \
-            -p 127.0.0.1:8080:8080 \
+            -p 127.0.0.1:8719:8719 \
             -e ROMM_URL=http://127.0.0.1:9999 -e ROMM_TOKEN=ci-upstream-token \
-            -e MCP_AUTH_TOKEN=ci-mcp-token-at-least-32-characters \
-            -e MCP_ALLOWED_HOSTS=localhost,localhost:8080 \
+            -e CF_ACCESS_TEAM_DOMAIN=example.cloudflareaccess.com -e CF_ACCESS_AUD=ci-aud \
             mcp-server-romm:ci
           trap 'docker logs mcp-server-romm; docker rm -f mcp-server-romm' EXIT
           for attempt in $(seq 1 30); do
-            if curl --silent --fail http://localhost:8080/healthz; then break; fi
+            if curl --silent --fail http://localhost:8719/healthz; then break; fi
             sleep 1
           done
-          curl --silent --fail http://localhost:8080/healthz
+          curl --silent --fail http://localhost:8719/healthz
+          curl --silent --fail http://localhost:8719/romm/mcp/healthz
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
-            -X POST http://localhost:8080/mcp)" = 401
+            -X POST http://localhost:8719/romm/mcp)" = 403
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            -H 'Cf-Access-Jwt-Assertion: not-a-jwt' -X POST http://localhost:8719/romm/mcp)" = 403
           test "$(docker exec mcp-server-romm id -u)" = 1000
+          # Without Access the image must refuse to listen beyond loopback, not serve unauthenticated.
+          if out="$(docker run --rm --read-only -e ROMM_URL=http://127.0.0.1:9999 \
+              -e ROMM_TOKEN=ci-upstream-token mcp-server-romm:ci 2>&1)"; then
+            echo "the image served on 0.0.0.0 without Cloudflare Access"; exit 1
+          fi
+          grep -q "without Cloudflare Access" <<<"$out"
           docker run --rm --read-only mcp-server-romm:ci --help
 
   # The files shared with the sibling servers (shared.lock lists the source; scripts/sync_shared.py

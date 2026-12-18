@@ -29,6 +29,8 @@ RUN groupadd --gid 1000 app && useradd --uid 1000 --gid 1000 --no-create-home ap
 COPY --from=build /app/.venv /app/.venv
 COPY LICENSE /app/LICENSE
 USER 1000:1000
-EXPOSE 8080
+EXPOSE 8719
 ENTRYPOINT ["romm-mcp"]
-CMD ["--transport", "http", "--host", "0.0.0.0", "--port", "8080"]
+# A published port reaches the container's own interface, not its loopback, so it listens on every
+# interface, and shared remote.py then refuses to start without CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD.
+CMD ["--http", "--bind", "0.0.0.0"]

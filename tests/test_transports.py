@@ -100,7 +100,6 @@ async def test_stdio(upstream):
             "ROMM_URL": upstream,
             "ROMM_TOKEN": "upstream-secret",
             "ROMM_ALLOW_WRITES": "true",
-            "MCP_TRANSPORT": "stdio",
         },
     )
     async with stdio_client(params) as (read, write):
@@ -109,19 +108,21 @@ async def test_stdio(upstream):
 
 
 async def test_streamable_http(upstream):
+    # The real `serve --http` without Cloudflare Access: loopback only, and a client on this
+    # machine is a local caller, so every tier is open to it. test_http_tools.py covers Access.
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    env = {
-        **os.environ,
-        "ROMM_URL": upstream,
-        "ROMM_TOKEN": "upstream-secret",
-        "MCP_AUTH_TOKEN": "a" * 48,
-        "ROMM_ALLOW_WRITES": "true",
-        "MCP_ALLOWED_HOSTS": f"127.0.0.1:{port}",
-    }
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CF_ACCESS_", "MCP_"))}
+    env.update(
+        {
+            "ROMM_URL": upstream,
+            "ROMM_TOKEN": "upstream-secret",
+            "ROMM_ALLOW_WRITES": "true",
+        }
+    )
     process = subprocess.Popen(
-        [sys.executable, "-m", "romm_mcp.server", "--transport", "http", "--port", str(port)],
+        [sys.executable, "-m", "romm_mcp.server", "--http", "--port", str(port)],
         env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -132,16 +133,17 @@ async def test_streamable_http(upstream):
                 if process.poll() is not None:
                     pytest.fail(process.stderr.read().decode())
                 try:
-                    if (await probe.get(f"http://127.0.0.1:{port}/healthz")).status_code == 200:
+                    health = f"http://127.0.0.1:{port}/romm/mcp/healthz"
+                    if (await probe.get(health)).status_code == 200:
                         break
                 except httpx.ConnectError:
                     pass
                 await asyncio.sleep(0.1)
             else:
                 pytest.fail("HTTP server did not start")
-        async with httpx2.AsyncClient(headers={"Authorization": "Bearer " + "a" * 48}) as http:
+        async with httpx2.AsyncClient() as http:
             async with streamable_http_client(
-                f"http://127.0.0.1:{port}/mcp", http_client=http
+                f"http://127.0.0.1:{port}/romm/mcp", http_client=http
             ) as streams:
                 async with ClientSession(streams[0], streams[1]) as session:
                     await verify(session)

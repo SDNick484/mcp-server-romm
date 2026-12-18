@@ -51,13 +51,12 @@ MIN_REDACTED_LENGTH = 4
 MAX_DEPTH = 64
 
 # Environment variable -> where the value lands in Settings. The ``_FILE`` form is the name plus
-# "_FILE". MCP_AUTH_TOKEN (the HTTP bearer clients present to this server) is a secret too.
+# "_FILE".
 SECRET_VARIABLES = (
     "ROMM_TOKEN",
     "ROMM_PASSWORD",
     "ROMM_SESSION_COOKIE",
     "ROMM_DEVICE_TOKEN",
-    "MCP_AUTH_TOKEN",
 )
 # Settings attributes that hold a secret value.
 SECRET_FIELDS = (
@@ -65,7 +64,6 @@ SECRET_FIELDS = (
     "romm_password",
     "romm_session_cookie",
     "romm_device_token",
-    "auth_token",
 )
 
 # A key whose string value is a credential, wherever it appears in a result. Matched anywhere in

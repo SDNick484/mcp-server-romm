@@ -29,10 +29,10 @@ uv sync --locked && uv run ruff check . && uv run ruff format --check . && uv ru
 - `mypy` is strict for every module except upstream's, which `pyproject.toml` lists under
   `[[tool.mypy.overrides]]` with `ignore_errors` (about 230 strict errors, mostly missing
   annotations). New modules are strict; never add one to that list.
-- A test skipped because a tool is missing is not a pass. Two shared tests skip by design until the
-  server builds a module-level `romm_mcp.server.mcp` with a `@tier` on every tool (plan Task 3):
-  `test_every_tool_has_a_tier` and `test_costly_tools_have_confirm_text` in
-  `tests/test_authorization.py`.
+- A test skipped because a tool is missing is not a pass. The shared tier checks
+  (`test_every_tool_has_a_tier` and `test_costly_tools_have_confirm_text` in
+  `tests/test_authorization.py`) read `romm_mcp.server.mcp`: the server with every `allow_*` switch
+  on, so every tool is registered. It is inspected, never served.
 - CI also runs `audit` (pip-audit on the locked runtime dependencies), `image` (upstream's
   container check), and `shared-drift` (the shared files against `shared.lock`).
 
@@ -61,7 +61,10 @@ Changes together, in the same pull request, one row or line each:
 - the README's tool table (`## Tools`),
 - a bullet under `## [Unreleased]` in `CHANGELOG.md`,
 - the curated registry line, once plan Task 6 creates `src/romm_mcp/curated/__init__.py`,
-- the tool-name sets in `tests/test_tool_names.py`.
+- the tool-name sets in `tests/test_tool_names.py`, and its tier there,
+- a `@tier(...)` directly under its `@mcp.tool(...)`: `read`, or `everyday` if it can change state.
+  Not `costly`: shared `remote.py` refuses a costly call in any app that can't show a confirmation
+  prompt (every Claude app but the CLI).
 
 Each curated tool names the single switch it needs on its registry line. Destructive operations
 will also take `confirm=true` (plan Task 6): an argument guard the tool checks on every call, on
@@ -70,17 +73,17 @@ top of its switch. It is not the shared `costly` tier's confirmation prompt, whi
 ## Layout
 
 - `src/romm_mcp/server.py` (upstream): `Settings` (environment), `create_server` (the MCP tools,
-  `MCPServer` from `mcp` 2.x, built in a function), upstream's bearer-token HTTP app, and `main`
-  (the `romm-mcp` script and `serve`'s options)
+  `MCPServer` from `mcp` 2.x, built in a function), `create_http_app` (it behind shared
+  `remote.py`'s Access check), `mcp` (every tool registered, for the tier checks), and `main` (the
+  `romm-mcp` script and `serve`'s options: stdio, or `--http` on port 8719 at `/romm/mcp`)
 - `src/romm_mcp/api.py`, `catalog.py`, `client.py`, `models.py`, `webdav.py`, `artifacts.py`,
   `sockets.py` (upstream): the generic OpenAPI-discovered tools, RomM HTTP client, typed models,
   WebDAV operations, bounded transfer artifacts, and Socket.IO sessions
 - `src/romm_mcp/cli.py`, `__main__.py`: the `mcp-server-romm` command line and `python -m romm_mcp`
 - `src/romm_mcp/__init__.py`: `__version__`, the one place the version lives
-- shared (above): `remote.py` (HTTP behind Cloudflare Access and `@tier`; not wired in yet, plan
-  Task 3), `logsafe.py` (log redaction), `tasks.py` (background tasks; nothing uses it yet:
-  `sockets.py` still starts an unreferenced `asyncio.create_task`, which `spawn_task` would keep
-  alive and report)
+- shared (above): `remote.py` (HTTP behind Cloudflare Access and `@tier`), `logsafe.py` (log
+  redaction), `tasks.py` (background tasks; nothing uses it yet: `sockets.py` still starts an
+  unreferenced `asyncio.create_task`, which `spawn_task` would keep alive and report)
 - `tests/fixtures/`: upstream's recorded RomM 5.3.1 and 5.4.0 OpenAPI data
 - `docs/UPSTREAM.md`: where the code came from and how to merge upstream later.
   `docs/design.md`, `docs/plan.md`, `docs/full-api-design.md`, `docs/research.md`, and
@@ -115,7 +118,7 @@ pushes tags. CONTRIBUTING.md has the steps and the one-time PyPI setup.
 ```sh
 uv sync --locked                                  # the dev environment, exactly as locked
 uv run mcp-server-romm serve                      # stdio (ROMM_URL and ROMM_TOKEN in the environment)
-uv run mcp-server-romm serve --transport http     # upstream's bearer-token HTTP mode
+uv run mcp-server-romm serve --http               # 127.0.0.1:8719/romm/mcp; Access with CF_ACCESS_*
 uv run python scripts/sync_shared.py --check      # shared files match shared.lock
 uv run python scripts/sync_shared.py --update     # move shared.lock to mcp-server-shared main
 ```

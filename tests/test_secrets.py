@@ -20,7 +20,6 @@ TOKEN = "rmm_0123456789abcdef0123456789abcdef"
 COOKIE = "session-cookie-value-9f8e7d6c"
 PASSWORD = "p@ss/w0rd&more=1"
 DEVICE = "device-token-5a4b3c2d1e"
-MCP_TOKEN = "m" * 40
 
 
 @pytest.fixture(autouse=True)
@@ -132,7 +131,6 @@ def test_every_secret_has_a_file_form(tmp_path, monkeypatch):
         "ROMM_PASSWORD": PASSWORD,
         "ROMM_SESSION_COOKIE": COOKIE,
         "ROMM_DEVICE_TOKEN": DEVICE,
-        "MCP_AUTH_TOKEN": MCP_TOKEN,
     }
     assert set(files) == set(secrets.SECRET_VARIABLES)
     for name in files:
@@ -145,7 +143,6 @@ def test_every_secret_has_a_file_form(tmp_path, monkeypatch):
     assert settings.romm_password == PASSWORD
     assert settings.romm_session_cookie == COOKIE
     assert settings.romm_device_token == DEVICE
-    assert settings.auth_token == MCP_TOKEN
     # The file path is not a secret and the value never lands in repr.
     assert TOKEN not in repr(settings)
 
@@ -171,7 +168,7 @@ def test_main_reports_a_bad_secret_file_without_a_traceback(tmp_path, monkeypatc
     monkeypatch.setenv("ROMM_URL", "https://romm.example.com")
     monkeypatch.setenv("ROMM_TOKEN_FILE", str(tmp_path / "missing"))
     with pytest.raises(SystemExit) as exit_info:
-        main(["--transport", "stdio"])
+        main([])  # stdio, the default
     assert exit_info.value.code == 2
     err = capsys.readouterr().err
     assert "ROMM_TOKEN_FILE" in err and "Traceback" not in err
@@ -181,7 +178,7 @@ def test_main_reports_a_bad_secret_file_without_a_traceback(tmp_path, monkeypatc
 
 
 def make_redactor() -> secrets.Redactor:
-    return secrets.Redactor([TOKEN, COOKIE, PASSWORD, DEVICE, MCP_TOKEN])
+    return secrets.Redactor([TOKEN, COOKIE, PASSWORD, DEVICE])
 
 
 def test_redactor_hides_exact_values_and_their_encodings():
@@ -246,7 +243,6 @@ def test_redactor_covers_basic_credentials():
         romm_username = "alex"
         romm_session_cookie = ""
         romm_device_token = ""
-        auth_token = ""
 
     import base64
 
@@ -264,8 +260,6 @@ def server_settings(**kwargs) -> Settings:
         romm_session_cookie=COOKIE,
         romm_device_token=DEVICE,
         romm_password=PASSWORD,
-        auth_token=MCP_TOKEN,
-        allowed_hosts=["testserver"],
         **kwargs,
     )
 
@@ -481,5 +475,5 @@ def test_main_sets_up_the_redacting_handler(monkeypatch):
         "create_server",
         lambda settings: type("S", (), {"run": lambda self, transport: None})(),
     )
-    server.main(["--transport", "stdio"])
+    server.main([])  # stdio, the default
     assert called["level"] == logging.WARNING

@@ -13,8 +13,8 @@ PyPI as `mcp-server-romm` yet.
   `--version`) and `python -m romm_mcp`. Upstream's `romm-mcp` command still works. The version
   lives in `src/romm_mcp/__init__.py`.
 - Joined [mcp-server-shared](https://github.com/SDNick484/mcp-server-shared): `scripts/sync_shared.py`,
-  `shared.lock`, and the shared `remote`, `logsafe`, and `tasks` modules with their tests. They are
-  not wired into the server yet.
+  `shared.lock`, and the shared `remote`, `logsafe`, and `tasks` modules with their tests. `remote`
+  serves HTTP and `logsafe` formats the logs (below); `tasks` is not wired into the server yet.
 - `CLAUDE.md` (the verification gate, the files not to edit by hand, and what changes together
   with a new tool), `CONTRIBUTING.md`, and this changelog.
 - CI: a Python 3.12, 3.13, and 3.14 test matrix that adds strict mypy (upstream's modules excepted),
@@ -23,12 +23,23 @@ PyPI as `mcp-server-romm` yet.
 - RomM 5.5.2 compatibility tests (`tests/test_compat55.py`) against its full OpenAPI document
   (`tests/fixtures/romm-5.5.2-openapi.json`, with `components.schemas`), and `tests/romm_schema.py`,
   which builds example bodies that validate against it for later tests' mock responses.
-- Secrets: `ROMM_TOKEN_FILE`, `ROMM_PASSWORD_FILE`, `ROMM_SESSION_COOKIE_FILE`,
-  `ROMM_DEVICE_TOKEN_FILE`, and `MCP_AUTH_TOKEN_FILE` read a secret from a file (refused when group
-  or others can read it, or when the variable is also set). Every tool result, tool error, and log
+- Secrets: `ROMM_TOKEN_FILE`, `ROMM_PASSWORD_FILE`, `ROMM_SESSION_COOKIE_FILE`, and
+  `ROMM_DEVICE_TOKEN_FILE` read a secret from a file (refused when group or others can read it, or
+  when the variable is also set). Every tool result, tool error, and log
   line is redacted against the configured secrets and credential-like fields
   (`src/romm_mcp/secrets.py`, with the shared `logsafe`). A test fails if a tool takes a token
   argument. README: creating a dedicated RomM API token and the minimum scopes per feature.
+- `serve --http`: Streamable HTTP on `127.0.0.1:8719/romm/mcp` through the shared `remote.py`, like
+  the sibling servers. With Cloudflare Access configured (`CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`)
+  every request needs a valid Access assertion; without it the server serves only its own machine.
+  Settings: `--bind`, `--port`, `--path`, `--public-host`, `--insecure-no-auth`, `MCP_HTTP_*`,
+  `MCP_PUBLIC_HOSTS`, `MCP_ALLOWED_EMAILS`, `MCP_ALLOWED_SERVICE_TOKENS`, and `MCP_AUTOMATION_TIERS`.
+  Health answers on `/healthz` and `/romm/mcp/healthz`.
+- Every tool has a shared `@tier`: `read` for the compact reads and `romm_api_list`,
+  `romm_api_describe`, and `romm_api_read`; `everyday` for the write tools, `romm_artifact`, and
+  `romm_socket`. An Access service token gets only the tiers in `MCP_AUTOMATION_TIERS` (read by
+  default). `romm_mcp.server.mcp` is the server with every tool registered, which the shared tier
+  checks read.
 
 ### Changed
 
@@ -38,5 +49,16 @@ PyPI as `mcp-server-romm` yet.
   `v*` tag only. Upstream's container image publishing to GHCR is not carried over.
 - Dependabot replaces Renovate for GitHub Actions, Python dependencies (`uv.lock`), and the
   Dockerfile.
+- The container image serves `--http --bind 0.0.0.0` on port 8719 and refuses to start without
+  Cloudflare Access settings. Run it as a stdio server with `--entrypoint romm-mcp`.
+- HTTP uses the MCP SDK's transport defaults (sessions, event-stream responses, a 4 MiB request cap)
+  instead of upstream's stateless JSON responses and 64 KiB cap.
 - `uv.lock` moves aiohttp to 3.14.5, certifi to 2026.11.20, and opentelemetry-api to 1.46.2, past
   published advisories.
+
+### Removed
+
+- Upstream's static-bearer HTTP mode: `MCP_AUTH_TOKEN` (and its file form, `MCP_AUTH_TOKEN_FILE`),
+  `--transport`, `--host`, `MCP_TRANSPORT`, `MCP_HOST`, `MCP_PORT`, `MCP_ALLOWED_HOSTS`, and
+  `MCP_ALLOWED_ORIGINS`. Cloudflare Access and the shared settings replace them (README, "Upstream's
+  HTTP mode, removed"); setting any of them now refuses startup instead of being ignored. The MCP endpoint moves from `/mcp` to `/romm/mcp`.

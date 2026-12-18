@@ -25,14 +25,15 @@ def test_help_lists_serve(capsys):
     assert "serve" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("argv", [["serve", "--help"], ["--transport", "stdio", "--help"]])
+@pytest.mark.parametrize("argv", [["serve", "--help"], ["--http", "--help"]])
 def test_serve_options_with_or_without_the_command(capsys, argv):
     with pytest.raises(SystemExit) as exit_info:
         cli.main(argv)
     assert exit_info.value.code == 0
     out = capsys.readouterr().out
     assert out.startswith("usage: mcp-server-romm serve")
-    assert "--transport" in out
+    assert "--http" in out
+    assert "--insecure-no-auth" in out
 
 
 def test_unknown_command_is_refused(capsys):
@@ -44,9 +45,9 @@ def test_unknown_command_is_refused(capsys):
 
 def test_bad_serve_option_is_refused_before_anything_runs(capsys):
     with pytest.raises(SystemExit) as exit_info:
-        cli.main(["serve", "--transport", "carrier-pigeon"])
+        cli.main(["serve", "--http", "--port", "carrier-pigeon"])
     assert exit_info.value.code == 2
-    assert "--transport" in capsys.readouterr().err
+    assert "--port" in capsys.readouterr().err
 
 
 def test_python_dash_m_runs_the_same_command_line():
