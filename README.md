@@ -134,6 +134,8 @@ tool listing.
 | `save_status` | One game's saves for the token's user, latest per uploading device and per slot; reads only |
 | `device_sync` | Ask RomM to push-pull one `push_pull` device now and report its answer; requires `ROMM_ALLOW_SYNC` Sync when a game stops: [docs/SYNC-ON-STOP.md](docs/SYNC-ON-STOP.md) |
 | `play_history` | What was played, on which device, and for how long, from RomM's play sessions: names, minutes, and the page's totals; reads only |
+| `library_filters` | The values the library can be filtered by (genres, regions, languages, player counts, tags, and more), optionally for one platform or search; reads only; needs RomM 5.5 or later |
+| `find_games` | Find games with RomM's filters: platforms (or all but), genres, regions, languages, player counts, tags, favorites, playable, played, saves, release years; reads only |
 | `romm_api_list` | Search all HTTP operations, scopes, required switches, and enabled status |
 | `romm_api_describe` | Inspect one operation and resolve component schemas on demand |
 | `romm_api_read` | Invoke an enabled HTTP read by its discovered operation ID |

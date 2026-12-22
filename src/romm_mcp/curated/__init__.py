@@ -105,6 +105,9 @@ REGISTRY: tuple[Curated, ...] = (
     Curated("device_sync", "sync", "allow_sync"),
     # Play history (#40)
     Curated("play_history", "play", None),
+    # Filtered browsing (#41)
+    Curated("library_filters", "browse", None),
+    Curated("find_games", "browse", None),
 )
 
 

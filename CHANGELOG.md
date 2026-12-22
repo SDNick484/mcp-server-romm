@@ -90,6 +90,12 @@ PyPI as `mcp-server-romm` yet.
   sync mode, last seen, online, and latest sync session; one game's latest saves per device and slot;
   and push-pull for one `push_pull` device behind `ROMM_ALLOW_SYNC`, reporting RomM's answer without
   claiming the sync finished. The reads use only state-neutral `GET`s; RomM exposes no pending conflicts.
+- Curated `library_filters` and `find_games` (`src/romm_mcp/curated/browse.py`): the filter values a
+  library offers (`GET /api/roms/filter-values`, RomM 5.5 or later, each list capped at 100) and
+  filtered browsing through `GET /api/roms` (platforms or all but, genres, regions, languages,
+  player counts, tags, favorite, playable, played, saves, release years, `match` any or all), in
+  `search_roms`' compact rows. A parameter is sent only when the loaded OpenAPI document declares
+  it, and an argument the running RomM cannot honor is refused instead of dropped. Both read only.
 
 ### Changed
 

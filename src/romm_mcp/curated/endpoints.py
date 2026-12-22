@@ -174,6 +174,48 @@ MANIFEST: dict[str, tuple[Endpoint, ...]] = {
         _e("GET", "/api/roms", params=(*_SYNC_SEARCH, "rom_ids")),
         _e("GET", "/api/roms/{id}/simple"),
     ),
+    # Filtered browsing (#41)
+    "library_filters": (
+        _e("GET", "/api/roms/filter-values", params=("platform_ids", "search_term")),
+        _e("GET", "/api/platforms"),
+    ),
+    "find_games": (
+        _e(
+            "GET",
+            "/api/roms",
+            params=(
+                "limit",
+                "offset",
+                "with_total",
+                "with_char_index",
+                "with_rom_id_index",
+                "with_files",
+                "with_provider_metadata",
+                "order_by",
+                "order_dir",
+                "search_term",
+                "platform_ids",
+                "platforms_logic",
+                "genres",
+                "genres_logic",
+                "regions",
+                "regions_logic",
+                "languages",
+                "languages_logic",
+                "player_counts",
+                "player_counts_logic",
+                "tags",
+                "tags_logic",
+                "favorite",
+                "playable",
+                "last_played",
+                "has_saves",
+                "release_year_min",
+                "release_year_max",
+            ),
+        ),
+        _e("GET", "/api/platforms"),
+    ),
 }
 
 
