@@ -92,6 +92,11 @@ PyPI as `mcp-server-romm` yet.
   `v*` tag only. Upstream's container image publishing to GHCR is not carried over.
 - Dependabot replaces Renovate for GitHub Actions, Python dependencies (`uv.lock`), and the
   Dockerfile.
+- The hidden RetroArch WebDAV operations follow RomM 5.5: `romm_webdav_copy` (the backup of the
+  file an upload would overwrite) exists on 5.5 and later, gated like PUT (files, writes, and
+  destructive) and reachable only through `romm_api_write` with `confirm=true`. MOVE is described as
+  a backup into `deleted/` then removal on 5.5 and as permanent deletion on 5.4. A `423 Locked`
+  (a save snapshot holds the file) is reported as unchanged, not as an uncertain write.
 - The container image serves `--http --bind 0.0.0.0` on port 8719 and refuses to start without
   Cloudflare Access settings. Run it as a stdio server with `--entrypoint romm-mcp`.
 - HTTP uses the MCP SDK's transport defaults (sessions, event-stream responses, a 4 MiB request cap)

@@ -306,14 +306,24 @@ use `romm_api_write` with writes, tasks, and files enabled. HTTP 202 returns a
 pending result and `retry-after`, without a download artifact or automatic retry.
 Check status and retry deliberately; a subsequent completed download yields an artifact.
 
-The synthetic `romm_webdav_*` operations expose `/api/sync/retroarch/` on 5.4+.
+The synthetic `romm_webdav_*` operations expose `/api/sync/retroarch/` on 5.4+ (RomM hides these
+routes from its OpenAPI document, so they are written out here, per version).
 Supply a relative `path.file_path` (empty for root), with literal slash-separated
 segments. Encoded traversal, URL destinations, and caller authorization headers
 are rejected. PUT uses `raw_artifact_id`; PROPFIND and LOCK may use a bounded
 `xml_body`. XML responses use normal bounded text output or download artifacts.
 All DAV operations require files; GET/HEAD also require writes because upstream
-can update device/asset records. PUT, DELETE and MOVE require destructive access.
-**RomM 5.4 implements MOVE as deletion and ignores Destination**: it is not a rename.
+can update device/asset records. PUT, DELETE, MOVE and COPY require writes and destructive access,
+and reach RomM only through `romm_api_write` with `confirm=true`, never `romm_api_read`.
+
+| | RomM 5.4 | RomM 5.5 and later |
+| --- | --- | --- |
+| MOVE | **Deletion**: ignores Destination, permanent, no copy kept. Not a rename. | A Destination `deleted/<path>-YYMMDD-HHMMSS` is backed up first, then the source is removed. Any other Destination is still a permanent deletion. |
+| COPY | No such route. | `romm_webdav_copy`: backs up the file an upload to the path would overwrite (needs `assets.write` and `assets.read`). Takes `Destination` (the backup path) and `Overwrite` `T` or `F`. 404 means nothing would be overwritten. |
+| 423 Locked | Not used. | A save or state that a snapshot holds is never rewritten: PUT, DELETE, and MOVE answer 423. The tool reports that the file is held by a snapshot and unchanged; do not retry. |
+
+The 5.5 behavior comes from RomM's 5.5.0 release notes and the 5.5.2 source; the exact COPY
+status codes and headers have not been confirmed against a running 5.5 server.
 ROM-library GET redirects are returned without following them; use the regular
 ROM content endpoint to retrieve those bytes. Upstream user roles and scopes still apply.
 

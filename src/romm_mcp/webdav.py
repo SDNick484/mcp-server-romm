@@ -1,4 +1,4 @@
-"""Explicit RomM 5.4 DAV definitions (upstream excludes these from OpenAPI)."""
+"""Explicit RomM 5.4 and 5.5 DAV definitions (upstream excludes these from OpenAPI)."""
 
 from urllib.parse import quote
 
@@ -18,6 +18,12 @@ DAV_METHODS = (
     "move",
     "mkcol",
 )
+# RomM 5.5.0 added COPY (the backup an upload is about to overwrite). 5.4 has no such route.
+DAV_METHODS_55 = ("copy",)
+
+
+class DavLocked(ToolError):
+    """RomM 5.5 answered 423: a save snapshot holds the file and nothing was changed."""
 
 
 def is_webdav(op):
@@ -39,8 +45,13 @@ def encode_path(path):
     return "/".join(quote(part, safe="") for part in path.split("/"))
 
 
-def webdav_operations():
-    """Return path items ready to merge into a verified RomM >=5.4 catalog."""
+def webdav_operations(version=(5, 4)):
+    """Return path items ready to merge into a verified RomM >=5.4 catalog.
+
+    `version` is the document's (major, minor): 5.5 and later add COPY and describe MOVE as the
+    backup-then-remove it became, 5.4 keeps its original set and text.
+    """
+    v55 = tuple(version) >= (5, 5)
     descriptions = {
         "options": "Advertise supported DAV methods.",
         "lock": "Return an always-granted compatibility lock; RomM does not enforce it.",
@@ -66,8 +77,23 @@ def webdav_operations():
         ),
         "mkcol": "Acknowledge directory creation; RomM derives the directory layout.",
     }
+    if v55:
+        descriptions["move"] = (
+            "DESTRUCTIVE: with a Destination under deleted/ "
+            "(deleted/<this path>-YYMMDD-HHMMSS), RomM backs the file up there first and then "
+            "removes the source; any other Destination is ignored and the source is permanently "
+            "deleted, with no copy. Answers 423 and changes nothing when a save snapshot "
+            "holds the file."
+        )
+        descriptions["copy"] = (
+            "Back up the file an upload to this path would overwrite. Destination is a relative "
+            "path under deleted/ (deleted/<this path>-YYMMDD-HHMMSS); Overwrite T or F says "
+            "whether an earlier backup there may be replaced. 404 means nothing exists to "
+            "overwrite, so nothing was copied. Creates a file, so it needs files, writes, and "
+            "destructive."
+        )
     methods = {}
-    for method in DAV_METHODS:
+    for method in DAV_METHODS + (DAV_METHODS_55 if v55 else ()):
         parameters = [
             {
                 "name": "file_path",
@@ -92,8 +118,35 @@ def webdav_operations():
                     "schema": {"type": "string", "maxLength": 2048},
                     "description": (
                         "Literal relative DAV path, expanded to fixed RomM origin. "
-                        "RomM ignores it and permanently deletes the source."
+                        + (
+                            "Only a backup path under deleted/ is used; otherwise RomM ignores "
+                            "it and permanently deletes the source."
+                            if v55
+                            else "RomM ignores it and permanently deletes the source."
+                        )
                     ),
+                }
+            )
+        if method in ("move", "copy") and v55:
+            if method == "copy":
+                parameters.append(
+                    {
+                        "name": "Destination",
+                        "in": "header",
+                        "required": True,
+                        "schema": {"type": "string", "maxLength": 2048},
+                        "description": (
+                            "Literal relative DAV path of the backup, such as "
+                            "deleted/<this path>-YYMMDD-HHMMSS, expanded to fixed RomM origin."
+                        ),
+                    }
+                )
+            parameters.append(
+                {
+                    "name": "Overwrite",
+                    "in": "header",
+                    "schema": {"type": "string", "enum": ["T", "F"]},
+                    "description": "T (default) replaces an earlier backup; F fails with 412.",
                 }
             )
         if method in ("lock", "unlock"):
@@ -101,6 +154,11 @@ def webdav_operations():
                 {"name": name, "in": "header", "schema": {"type": "string", "maxLength": 2048}}
                 for name in ("Lock-Token", "Timeout", "If")
             )
+        scopes = (
+            ["assets.write"] if method in ("put", "delete", "move", "mkcol") else ["assets.read"]
+        )
+        if method == "copy":
+            scopes = ["assets.write", "assets.read"]  # RomM requires both
         spec = {
             "operationId": "romm_webdav_" + method,
             "summary": method.upper() + " RetroArch WebDAV",
@@ -108,15 +166,7 @@ def webdav_operations():
             "tags": ["retroarch-webdav"],
             "x-romm-webdav": True,
             "parameters": parameters,
-            "security": [
-                {
-                    "OAuth2PasswordBearer": [
-                        "assets.write"
-                        if method in ("put", "delete", "move", "mkcol")
-                        else "assets.read"
-                    ]
-                }
-            ],
+            "security": [{"OAuth2PasswordBearer": scopes}],
             "responses": {
                 "2XX": {"description": "DAV status, XML multistatus, metadata or file bytes."}
             },
