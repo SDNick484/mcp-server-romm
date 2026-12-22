@@ -57,7 +57,7 @@ def test_notification_channel_mutations_require_admin(method):
 
 
 @pytest.mark.parametrize(
-    "version,count", [("5.3.1", 0), ("5.4.0", 10), ("5.5.0", 10), ("6.0.0", 10), ("unknown", 0)]
+    "version,count", [("5.3.1", 0), ("5.4.0", 10), ("5.5.0", 11), ("6.0.0", 11), ("unknown", 0)]
 )
 def test_hidden_dav_routes_are_discovered_only_on_supported_versions(version, count):
     catalog = Catalog({"info": {"version": version}, "paths": {}}, SimpleNamespace())

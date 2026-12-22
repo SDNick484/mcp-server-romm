@@ -21,6 +21,7 @@ import pytest
 from jsonschema import ValidationError
 
 from romm_mcp.catalog import Catalog
+from romm_mcp.webdav import DAV_METHODS, DAV_METHODS_55, DAV_PATH, webdav_operations
 from romm_schema import (
     example_body,
     example_request,
@@ -36,7 +37,8 @@ from romm_schema import (
 
 HTTP_METHODS = ("get", "head", "post", "put", "patch", "delete", "options")
 SWITCHES = ("writes", "admin", "files", "tasks", "destructive", "auth", "realtime")
-DAV_OPERATIONS = 10  # the supplement `Catalog` adds for versions 5.4 and later
+# The supplement `Catalog` adds for versions 5.5 and later: the 5.4 set (10) plus COPY.
+DAV_OPERATIONS = len(DAV_METHODS) + len(DAV_METHODS_55)
 # 5.4.0 operation IDs that 5.5.2 no longer has: the file routes' `{id}` became `{file_id}`.
 RENAMED_SINCE_54 = {
     "get_romfile_api_roms__id__files_get",
@@ -86,10 +88,22 @@ def test_document_is_the_recorded_552_release(document):
 
 def test_every_operation_is_describable_and_enabled_with_all_switches(document, catalog):
     assert len(catalog.operations) == 293 + DAV_OPERATIONS
-    assert len({(op.method, op.path) for op in catalog.operations.values()}) == 303
+    assert len({(op.method, op.path) for op in catalog.operations.values()}) == (
+        293 + DAV_OPERATIONS
+    )
     for operation_id, op in catalog.operations.items():
         assert catalog.describe(operation_id)["operation"]["enabled"]
         catalog.check(op)
+
+
+def test_the_55_supplement_adds_copy_to_the_54_set(document, catalog):
+    ids = {op.id for op in catalog.operations.values() if op.path == DAV_PATH}
+    assert ids == {"romm_webdav_" + m for m in (*DAV_METHODS, *DAV_METHODS_55)}
+    assert set(webdav_operations((5, 5))[DAV_PATH]) == set(DAV_METHODS) | set(DAV_METHODS_55)
+    assert len(webdav_operations((5, 4))[DAV_PATH]) == len(DAV_METHODS) == 10
+    assert "copy" not in webdav_operations((5, 4))[DAV_PATH]
+    assert "romm_webdav_copy" in catalog.operations
+    assert not any(path == DAV_PATH for path in document["paths"])  # RomM hides it from OpenAPI
 
 
 def test_every_schema_reference_resolves(document):

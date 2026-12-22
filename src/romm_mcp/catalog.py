@@ -5,9 +5,13 @@ from dataclasses import dataclass
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from .webdav import DAV_METHODS, webdav_operations
+from .webdav import DAV_METHODS, DAV_METHODS_55, webdav_operations
 
-METHODS = {"get", "head", "post", "put", "patch", "delete", "options"} | set(DAV_METHODS)
+METHODS = (
+    {"get", "head", "post", "put", "patch", "delete", "options"}
+    | set(DAV_METHODS)
+    | set(DAV_METHODS_55)
+)
 DYNAMIC_UPLOAD = re.compile(
     r"^/api/roms/\{id\}/(manuals(?:/files)?|walkthroughs/files|soundtracks|screenshots)$"
 )
@@ -44,7 +48,7 @@ class Catalog:
             r"^v?(\d+)\.(\d+)(?:\.|$)", str(document.get("info", {}).get("version", ""))
         )
         if version and tuple(map(int, version.groups())) >= (5, 4):
-            for path, definitions in webdav_operations().items():
+            for path, definitions in webdav_operations(tuple(map(int, version.groups()))).items():
                 if path in paths:
                     raise ToolError(
                         "Upstream WebDAV definitions conflict with the verified supplement."
@@ -237,7 +241,7 @@ class Catalog:
             gates |= {"writes", "tasks", "files"}
         if op.spec.get("x-romm-webdav"):
             gates.add("files")
-            if m in ("put", "move", "delete"):
+            if m in ("put", "copy", "move", "delete"):
                 gates |= {"writes", "destructive"}
         return sorted(gates)
 

@@ -18,7 +18,7 @@ from referencing.exceptions import NoSuchResource
 
 from .artifacts import ArtifactStore
 from .catalog import DYNAMIC_UPLOAD, Catalog
-from .webdav import DAV_ROOT, encode_path, is_webdav
+from .webdav import DAV_ROOT, DavLocked, encode_path, is_webdav
 
 
 class Upload(BaseModel):
@@ -552,6 +552,13 @@ class FullAPI:
                             result["auth_session"] = session_id
                         if response.is_redirect:
                             return {**result, "redirect_followed": False}
+                        if response.status_code == 423 and is_webdav(op):
+                            # RomM 5.5: a save or state a snapshot holds is never rewritten.
+                            raise DavLocked(
+                                "RomM HTTP 423: a save snapshot holds this file, so RomM left it "
+                                "unchanged. Do not retry; it stays locked while the snapshot "
+                                "exists."
+                            )
                         if not response.is_success:
                             # Server errors may contain paths or credentials; do not echo bodies.
                             raise ToolError(
@@ -612,6 +619,8 @@ class FullAPI:
         except (httpx.HTTPError, ToolError, ValueError, KeyError, TypeError) as error:
             if download_id:
                 self.artifacts.delete(download_id)
+            if isinstance(error, DavLocked):
+                raise  # a definite answer: nothing changed, so not the uncertain-write message
             if dispatched and catalog.is_write(op, request.query):
                 raise ToolError(
                     "Write dispatched; outcome or response processing is uncertain. Read current "
