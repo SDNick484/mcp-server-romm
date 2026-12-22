@@ -124,7 +124,8 @@ tool listing.
 | `update_collection_roms` | Atomically add/remove membership, verified by readback; requires writes |
 | `collection_add_games` | Add games, by title, to a collection you own, by name (RomM lets a token change only its own user's collections); requires writes |
 | `collection_remove_games` | Remove games, by title, from one of your own collections; requires writes |
-| `collections_for_user` | List a user's collections this token can see (their public ones; your own, all) |
+| `collections_for_user` | List a user's collections this token can see (their public ones; your own, all); `kind` adds smart and virtual collections |
+| `collection_games` | Page the games in a regular, smart, or virtual collection, by name or ID; a smart one carries its filter summary |
 | `update_rom_progress` | Change supplied progress fields, verified by readback; requires writes |
 | `library_health` | Read-only report: unidentified ROMs, unmatched folders with the config.yml binding to add, firmware gaps |
 | `scan_platform` | Quick-scan one platform for new files, never a full rescan; requires scan |

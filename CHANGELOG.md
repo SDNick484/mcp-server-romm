@@ -9,6 +9,11 @@ PyPI as `mcp-server-romm` yet.
 
 ### Added
 
+- Smart and virtual collections, read only. `collections_for_user` gains `kind` (`regular`, the default and
+  unchanged; `smart`, with each row's `filter_summary`; `virtual`; or `all`) and a virtual `type`, and the new
+  `collection_games` pages the games of a collection of any kind, by name or ID, in `search_roms`' compact rows,
+  refusing an ambiguous name with the candidates and their kinds. `collection_add_games` and
+  `collection_remove_games` still refuse smart and virtual collections.
 - `docs/SYNC-ON-STOP.md`: the decision on syncing when a game stops (a Home Assistant automation
   calling `device_sync`, not an MQTT subscriber here), with the service-token tier cost and a
   generic example.
