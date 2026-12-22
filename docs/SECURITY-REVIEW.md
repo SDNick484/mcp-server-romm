@@ -240,7 +240,7 @@ that flows back to the operator's config.
 
 ### Dependencies
 
-`uv.lock` pins the runtime set; `mcp` is pinned exactly (`==2.3.0`). `pip-audit` over a fresh
+`uv.lock` pins the runtime set; `mcp` is bounded `>=2.3,<3` in `pyproject.toml` and locked at 2.4.0. `pip-audit` over a fresh
 runtime environment from `uv sync --locked --no-dev` reported no known vulnerabilities on
 2026-12-17; CI's `audit` job runs the same scan on every pull request and weekly, with no ignores.
 Finding: N15.

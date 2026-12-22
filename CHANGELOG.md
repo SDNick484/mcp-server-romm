@@ -96,6 +96,9 @@ PyPI as `mcp-server-romm` yet.
   instead of upstream's stateless JSON responses and 64 KiB cap.
 - `uv.lock` moves aiohttp to 3.14.5, certifi to 2026.11.20, and opentelemetry-api to 1.46.2, past
   published advisories.
+- `mcp` is bounded `>=2.3,<3`, as in the sibling servers, instead of pinned to `==2.3.0`; `uv.lock`
+  locks 2.4.0. Two visible effects: tool results carry compact JSON text (no indentation), and tool
+  schemas omit the generated `title` fields.
 
 ### Removed
 
