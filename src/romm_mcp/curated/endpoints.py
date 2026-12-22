@@ -49,9 +49,8 @@ def _e(
     return Endpoint(method, path, gates, frozenset(params), frozenset(body))
 
 
-# What ``RomMClient.search_roms`` sends, minus ``with_filter_values``: upstream's client still sends
-# it, RomM 5.5.2 dropped it from ``GET /api/roms`` (filter values moved to ``/api/roms/filter-values``)
-# and ignores it, so it is not declared and the drift check does not insist RomM keeps it.
+# What ``RomMClient.search_roms`` sends, minus ``with_filter_values``, which RomM 5.5 removed.
+# Only upstream's client still sends it.
 _SEARCH = (
     "limit",
     "offset",

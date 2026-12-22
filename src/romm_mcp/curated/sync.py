@@ -235,7 +235,6 @@ async def _resolve_rom(ctx: Context, game: str | int) -> dict[str, Any]:
         "limit": ROM_SEARCH,
         "offset": 0,
         "with_char_index": False,
-        "with_filter_values": False,
         "with_rom_id_index": False,
         "with_files": False,
         "with_total": True,

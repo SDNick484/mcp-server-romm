@@ -135,6 +135,7 @@ async def test_read_only_and_avoids_config():
     await tool(romm)()
     assert {r.method for r in romm.calls} == {"GET"}
     assert not any("config" in r.url.path for r in romm.calls)
+    assert not any("with_filter_values" in r.url.params for r in romm.calls)
     # one call per platform that has ROMs (2), plus the sample, the missing count, and 4 lists
     assert len(romm.calls) == 2 + 2 + 4
 

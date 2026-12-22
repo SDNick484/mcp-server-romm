@@ -103,7 +103,8 @@ asks the person.
 - shared (above): `remote.py` (HTTP behind Cloudflare Access and `@tier`), `logsafe.py` (log
   redaction), `tasks.py` (background tasks; nothing uses it yet: `sockets.py` still starts an
   unreferenced `asyncio.create_task`, which `spawn_task` would keep alive and report)
-- `tests/fixtures/`: upstream's recorded RomM 5.3.1 and 5.4.0 OpenAPI data
+- `tests/fixtures/`: upstream's recorded RomM 5.3.1 and 5.4.0 inventories, and the 5.5.2 OpenAPI
+  document (the main fixture for the compatibility tests)
 - `docs/UPSTREAM.md`: where the code came from and how to merge upstream later.
   `docs/design.md`, `docs/plan.md`, `docs/full-api-design.md`, `docs/research.md`, and
   `docs/superpowers/` are upstream's own history and design notes

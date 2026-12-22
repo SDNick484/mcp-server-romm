@@ -129,7 +129,7 @@ def library_health(ctx: Context) -> Tool:
         limit = max(1, min(limit, MAX_LIMIT))
 
         async def roms(**params: Any) -> dict[str, Any]:
-            base = {"with_total": True, "with_char_index": False, "with_filter_values": False}
+            base = {"with_total": True, "with_char_index": False}
             raw = await get(client, "roms", params=base | params)
             return raw if isinstance(raw, dict) else {}
 
