@@ -6,6 +6,11 @@ and say whose it is. Names are resolved here, and an ambiguous collection, user,
 with the candidates named, before anything is written. The membership write itself is upstream's
 verified ``RomMClient.update_collection_roms``; this module adds the name resolution and a read
 before the write, to report exactly what was already present.
+
+The read tools also see RomM's other two kinds of collection: smart (a saved filter) and virtual
+(generated from the library's metadata, such as one per genre). Their members cannot be edited by
+hand, so the write tools still refuse them; ``collections_for_user`` lists them and
+``collection_games`` pages their games. Everything added for them is a ``GET``.
 """
 
 from __future__ import annotations
@@ -16,6 +21,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from ..models import page as _page
+from ..models import summary as _summary
 from ..remote import tier
 from . import Context, Tool
 
@@ -32,10 +39,54 @@ WRITE = ToolAnnotations(
 
 Name = Annotated[str, Field(min_length=1, max_length=200)]
 
+# The kinds of virtual collection RomM 5.5.2 generates: the backticked words in the description of
+# the ``type`` query parameter of ``GET /api/collections/virtual`` (tests/test_curated_collections.py
+# compares this tuple with the recorded document). ``all`` is the route's other value.
+VIRTUAL_TYPES = ("genre", "franchise", "collection", "mode", "company", "publisher", "developer")
+ROW_NAME = 200  # characters of a collection's name, owner, or type returned
+ROW_TEXT = 500  # characters of a collection's description or filter summary returned
+
 
 def _named(items: list[str], total: int) -> str:
     more = f" (and {total - len(items)} more)" if total > len(items) else ""
     return "; ".join(items) + more
+
+
+def short(value: object, limit: int = 200) -> str:
+    """``value`` as text, cut to ``limit`` characters: RomM's names are other people's data."""
+    return str(value or "")[:limit]
+
+
+def _check_virtual_type(type: str | None) -> str:
+    """The ``type`` to send for virtual collections: one RomM declares, else ``all``."""
+    if type is None:
+        return "all"
+    wanted = type.strip().casefold()
+    if wanted != "all" and wanted not in VIRTUAL_TYPES:
+        raise ToolError(
+            f"Unknown virtual collection type {short(type, 50)!r}. Use one of: "
+            + ", ".join((*VIRTUAL_TYPES, "all"))
+            + "."
+        )
+    return wanted
+
+
+def _row(kind: str, raw: dict[str, Any], *, with_kind: bool) -> dict[str, Any]:
+    """One collection as listed: bounded text, the kind when the answer mixes kinds."""
+    row: dict[str, Any] = {"kind": kind} if with_kind else {}
+    row |= {
+        "id": raw["id"],
+        "name": short(raw.get("name"), ROW_NAME),
+        "rom_count": raw.get("rom_count", len(raw.get("rom_ids", []))),
+    }
+    if kind == "virtual":
+        row["type"] = short(raw.get("type"), 50)
+    else:
+        row["is_public"] = raw.get("is_public", False)
+    if kind == "smart":
+        row["owner"] = short(raw.get("owner_username") or raw.get("user_id"), ROW_NAME)
+        row["filter_summary"] = short(raw.get("filter_summary"), ROW_TEXT)
+    return row
 
 
 def _collection_label(raw: dict[str, Any]) -> str:
@@ -188,21 +239,44 @@ def collections_for_user(ctx: Context) -> Tool:
     @tier("read")
     async def collections_for_user(
         user: Annotated[str, Field(max_length=100)] | None = None,
+        kind: Literal["regular", "smart", "virtual", "all"] = "regular",
+        type: Annotated[str, Field(max_length=50)] | None = None,
+        limit: Annotated[int, Field(ge=1, le=500)] = 100,
+        offset: Annotated[int, Field(ge=0)] = 0,
     ) -> dict[str, Any]:
-        """List the regular collections one user owns that this token can see, by username.
+        """List the collections one user owns that this token can see, by username.
 
-        With no user, the token's own. Another user's private collections are not visible to this
-        token; only their public ones are. Returns user IDs and usernames, never email addresses.
+        With no user, the token's own. kind picks regular collections (the default: hand-picked),
+        smart (a saved filter, listed with its filter_summary), virtual (generated from the
+        library's metadata, one per genre, franchise, and so on; owned by nobody), or all three.
+        type narrows virtual collections to one of genre, franchise, collection, mode, company,
+        publisher, or developer. Another user's private collections are not visible to this token;
+        only their public ones are. Returns user IDs and usernames, never email addresses. Smart
+        and virtual rows are paged by limit and offset, and say their kind when kinds are mixed.
+        Use collection_games to read a collection's games.
         """
         client: Any = ctx.client
+        if type is not None and kind not in ("virtual", "all"):
+            raise ToolError("type narrows virtual collections; pass kind='virtual' or 'all'.")
+        if user is not None and kind == "virtual":
+            raise ToolError(
+                "Virtual collections are generated, not owned by a user; leave user out, or use "
+                "kind='regular', 'smart', or 'all'."
+            )
+        virtual_type = _check_virtual_type(type)
         me = await _get(client, "users/me")
-        every: list[dict[str, Any]] = await _get(client, "collections")
-        regular = [x for x in every if not x.get("is_smart") and not x.get("is_virtual")]
+        regular: list[dict[str, Any]] = []
+        if kind in ("regular", "all"):
+            every: list[dict[str, Any]] = await _get(client, "collections")
+            regular = [x for x in every if not x.get("is_smart") and not x.get("is_virtual")]
+        smart: list[dict[str, Any]] = []
+        if kind in ("smart", "all"):
+            smart = await _get(client, "collections/smart")
         if user is None:
             owner = {"id": me["id"], "username": me["username"]}
         else:
             wanted = user.strip().casefold()
-            owners = {x["user_id"]: x.get("owner_username") or "" for x in regular}
+            owners = {x["user_id"]: x.get("owner_username") or "" for x in (*regular, *smart)}
             owners[me["id"]] = me["username"]
             matches = {i: n for i, n in owners.items() if n.casefold() == wanted} or {
                 i: n for i, n in owners.items() if wanted in n.casefold()
@@ -219,24 +293,161 @@ def collections_for_user(ctx: Context) -> Tool:
                 )
             ((owner_id, owner_name),) = matches.items()
             owner = {"id": owner_id, "username": owner_name}
+        note = (
+            "Your own collections, public and private."
+            if owner["id"] == me["id"]
+            else "Only this user's public collections are visible to this token; private "
+            "ones are not. Writes act only on the token owner's own collections."
+        )
         mine = [x for x in regular if x["user_id"] == owner["id"]]
+        if kind == "regular":  # the original answer, unchanged
+            return {
+                "user": owner,
+                "collections": [
+                    {
+                        "id": x["id"],
+                        "name": x["name"],
+                        "rom_count": x.get("rom_count", len(x.get("rom_ids", []))),
+                        "is_public": x.get("is_public", False),
+                    }
+                    for x in sorted(mine, key=lambda x: x["id"])
+                ],
+                "note": note,
+            }
+        rows = [_row("regular", x, with_kind=True) for x in sorted(mine, key=lambda x: x["id"])]
+        rows += [
+            _row("smart", x, with_kind=True)
+            for x in sorted(smart, key=lambda x: x["id"])
+            if x["user_id"] == owner["id"]
+        ]
+        if kind in ("virtual", "all") and user is None:
+            found: list[dict[str, Any]] = await _get_virtual(client, virtual_type)
+            rows += [
+                _row("virtual", x, with_kind=True)
+                for x in sorted(
+                    found, key=lambda x: (str(x.get("type")), str(x["name"]), str(x["id"]))
+                )
+            ]
+            note += " Virtual collections are generated from the library, owned by nobody."
+        elif kind == "all":
+            note += " Virtual collections belong to nobody, so they are not listed for a user."
+        if kind == "smart":
+            note += " A smart collection's games are chosen by its filter_summary."
+        shown = rows[offset : offset + limit]
         return {
             "user": owner,
-            "collections": [
-                {
-                    "id": x["id"],
-                    "name": x["name"],
-                    "rom_count": x.get("rom_count", len(x.get("rom_ids", []))),
-                    "is_public": x.get("is_public", False),
-                }
-                for x in sorted(mine, key=lambda x: x["id"])
-            ],
-            "note": (
-                "Your own collections, public and private."
-                if owner["id"] == me["id"]
-                else "Only this user's public collections are visible to this token; private "
-                "ones are not. Writes act only on the token owner's own collections."
-            ),
+            "collections": shown,
+            "total": len(rows),
+            "offset": offset,
+            "limit": limit,
+            "next_offset": offset + len(shown) if offset + len(shown) < len(rows) else None,
+            "note": note,
         }
 
     return Tool(collections_for_user, READ)
+
+
+async def _get_virtual(client: Any, type: str) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = await client.request(
+        "GET", "collections/virtual", params={"type": type}
+    )
+    return found
+
+
+def _kind_of(raw: dict[str, Any]) -> str:
+    return "smart" if raw.get("is_smart") else "virtual" if raw.get("is_virtual") else "regular"
+
+
+async def _every_collection(client: Any, kind: str | None) -> list[tuple[str, dict[str, Any]]]:
+    """Every visible collection of ``kind`` (all kinds when None), as (kind, raw) pairs."""
+    found: list[tuple[str, dict[str, Any]]] = []
+    if kind in (None, "regular"):
+        every: list[dict[str, Any]] = await _get(client, "collections")
+        found += [("regular", x) for x in every if _kind_of(x) == "regular"]
+    if kind in (None, "smart"):
+        found += [("smart", x) for x in await _get(client, "collections/smart")]
+    if kind in (None, "virtual"):
+        found += [("virtual", x) for x in await _get_virtual(client, "all")]
+    return found
+
+
+def _kinded_label(kind: str, raw: dict[str, Any]) -> str:
+    owner = raw.get("owner_username") or raw.get("user_id")
+    by = "" if kind == "virtual" else f", owner {short(owner, 100)}"
+    return f"{kind} {short(raw.get('name'), 100)!r} (id {short(raw['id'], 100)}{by})"
+
+
+async def _find_collection(client: Any, name: str, kind: str | None) -> tuple[str, dict[str, Any]]:
+    """The one collection called ``name`` (or whose ID is ``name``): exact name, then ID, then a part.
+
+    Ambiguity, across kinds too, is refused with every candidate and its kind.
+    """
+    wanted = name.strip().casefold()
+    every = await _every_collection(client, kind)
+    matches = (
+        [x for x in every if str(x[1].get("name")).casefold() == wanted]
+        or [x for x in every if str(x[1]["id"]).casefold() == wanted]
+        or [x for x in every if wanted in str(x[1].get("name")).casefold()]
+    )
+    if len(matches) > 1:
+        raise ToolError(
+            f"{len(matches)} collections match {short(name, 100)!r}; use a more exact name, or "
+            "pass kind. " + _named([_kinded_label(k, x) for k, x in matches[:SHOWN]], len(matches))
+        )
+    if not matches:
+        raise ToolError(
+            f"No {kind + ' ' if kind else ''}collection matches {short(name, 100)!r}. "
+            "Try collections_for_user with kind='all'."
+        )
+    return matches[0]
+
+
+def collection_games(ctx: Context) -> Tool:
+    @tier("read")
+    async def collection_games(
+        collection: Name,
+        kind: Literal["regular", "smart", "virtual"] | None = None,
+        limit: Annotated[int, Field(ge=1, le=100)] = 20,
+        offset: Annotated[int, Field(ge=0)] = 0,
+    ) -> dict[str, Any]:
+        """List the games in a collection of any kind, by name or ID, one page at a time.
+
+        Works for regular, smart (a saved filter), and virtual (generated, for example by genre)
+        collections, including other users' public ones. Pass kind to narrow the search; a name
+        that matches several collections, of one kind or more, is refused with the candidates and
+        their kinds. A smart collection's answer carries its filter_summary, which says why its
+        games are there. Rows are the compact shape search_roms returns; follow games.next_offset.
+        """
+        client: Any = ctx.client
+        found_kind, raw = await _find_collection(client, collection, kind)
+        param = {
+            "regular": "collection_id",
+            "smart": "smart_collection_id",
+            "virtual": "virtual_collection_id",
+        }[found_kind]
+        data = await client.request(
+            "GET",
+            "roms",
+            params={
+                "limit": limit,
+                "offset": offset,
+                "with_char_index": False,
+                "with_rom_id_index": False,
+                "with_files": False,
+                "with_total": True,
+                "order_by": "id",
+                "order_dir": "asc",
+                param: raw["id"],
+            },
+        )
+        games = _page(  # type: ignore[no-untyped-call]
+            [_summary(x) for x in data["items"][:limit]],  # type: ignore[no-untyped-call]
+            data["total"],
+            offset,
+            limit,
+        )
+        header = _row(found_kind, raw, with_kind=True)
+        header["description"] = short(raw.get("description"), ROW_TEXT)
+        return {"collection": header, "games": games.model_dump()}
+
+    return Tool(collection_games, READ)

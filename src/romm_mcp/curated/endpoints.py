@@ -85,7 +85,31 @@ MANIFEST: dict[str, tuple[Endpoint, ...]] = {
     ),
     "collections_for_user": (
         _e("GET", "/api/collections"),
+        _e("GET", "/api/collections/smart"),
+        _e("GET", "/api/collections/virtual", params=("type",)),
         _e("GET", "/api/users/me"),
+    ),
+    "collection_games": (
+        _e("GET", "/api/collections"),
+        _e("GET", "/api/collections/smart"),
+        _e("GET", "/api/collections/virtual", params=("type",)),
+        _e(
+            "GET",
+            "/api/roms",
+            params=(
+                "limit",
+                "offset",
+                "with_char_index",
+                "with_rom_id_index",
+                "with_files",
+                "with_total",
+                "order_by",
+                "order_dir",
+                "collection_id",
+                "smart_collection_id",
+                "virtual_collection_id",
+            ),
+        ),
     ),
     # Scan and task status (#9)
     "scan_platform": (

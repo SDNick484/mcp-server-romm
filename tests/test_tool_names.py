@@ -44,6 +44,7 @@ CURATED: dict[str, tuple[str | None, str]] = {
     "collection_add_games": ("allow_writes", "everyday"),
     "collection_remove_games": ("allow_writes", "everyday"),
     "collections_for_user": (None, "read"),
+    "collection_games": (None, "read"),
     # Scan and task status (#9)
     "scan_platform": ("allow_scan", "everyday"),
     "task_status": ("allow_scan", "read"),
