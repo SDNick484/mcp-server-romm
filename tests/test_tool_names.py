@@ -56,6 +56,9 @@ CURATED: dict[str, tuple[str | None, str]] = {
     "device_sync": ("allow_sync", "everyday"),
     # Play history (#40)
     "play_history": (None, "read"),
+    # Filtered browsing (#41)
+    "library_filters": (None, "read"),
+    "find_games": (None, "read"),
 }
 
 
