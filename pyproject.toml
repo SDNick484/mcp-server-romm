@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Games/Entertainment",
 ]
 dependencies = [
-    "mcp==2.3.0",
+    "mcp>=2.3,<3",
     "httpx>=0.28.1,<1",
     "jsonschema>=4.23,<5",
     "referencing>=0.36,<1",
