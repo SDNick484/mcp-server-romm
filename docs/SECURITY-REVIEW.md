@@ -78,7 +78,7 @@ Each row is the owner's to accept or schedule. "Where" says which repository the
 | N11 | Info | `ROMM_URL=http://...` on the LAN sends the RomM bearer token in clear text to anyone who can sniff that segment | Point `ROMM_URL` at RomM's HTTPS front door, or accept the LAN | deploy |
 | N12 | Info | A `ROMM_ALLOW_*` value other than `true` (any case) is false: `1`, `yes`, and `on` silently leave the switch off. Fail-closed, but confusing | Warn at startup on a value that is neither `true` nor `false` | this repo |
 | N13 | Info | The OpenAPI catalog (and so every generic gate) is loaded once per process; after a RomM upgrade the gates describe the old document until a restart | Restart the service after upgrading RomM (checklist step 11) | deploy |
-| N14 | Info | Upstream's client still sends `with_filter_values=false` on `GET /api/roms`, which 5.5.2 dropped (queue finding Q3) | Correctness only; see [Q3](#q3-with_filter_values-on-get-apiroms) | this repo |
+| N14 | Info | Upstream's client still sends `with_filter_values=false` on `GET /api/roms`, which 5.5 dropped (queue finding Q3). Fixed for the curated modules; upstream's `client.py` is still open | Correctness only; see [Q3](#q3-with_filter_values-on-get-apiroms) | this repo |
 | N15 | Info | `sockets.py` imports `aiohttp`, which `pyproject.toml` does not declare; it arrives through `python-socketio[asyncio-client]` | Declare `aiohttp` with the range `uv.lock` already resolves | this repo |
 
 ## The three queue findings
@@ -143,15 +143,17 @@ an unrelated pull request.
 ### Q3: `with_filter_values` on `GET /api/roms`
 
 Confirmed, and not a security issue. `RomMClient.search_roms` (upstream), `library_health`, and
-`save_status`'s game lookup send `with_filter_values=false`. RomM 5.5.2 dropped the parameter (filter
+`save_status`'s game lookup sent `with_filter_values=false`. RomM 5.5 dropped the parameter (filter
 values moved to `GET /api/roms/filter-values`, which nothing here calls). FastAPI ignores an unknown
 query parameter, so RomM answers as if it were absent: no error, no extra work, nothing exposed.
 The parameter only ever turned work off, so sending it to a RomM that ignores it cannot widen what
 RomM returns. The generic path already adapts: `FullAPI.prepare` sets it only when the operation
 declares it. The one risk is correctness: a future RomM that rejects unknown parameters would fail
-these reads loudly, which the drift check (#14) would show first. Fix when convenient: stop sending
-it from `curated/health.py` and `curated/sync.py`, and leave upstream's `client.py` until upstream
-drops it.
+these reads loudly, which the drift check (#14) would show first.
+
+Status: fixed for the curated modules. `curated/health.py` and `curated/sync.py` no longer send the
+parameter, and `curated/endpoints.py` does not declare it. Still open: upstream's `client.py` keeps
+sending it until upstream drops it.
 
 ## What was checked
 

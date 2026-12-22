@@ -84,6 +84,8 @@ PyPI as `mcp-server-romm` yet.
 
 ### Changed
 
+- `library_health` and `save_status`'s game lookup no longer send `with_filter_values`, which RomM
+  5.5 removed from `GET /api/roms`. The drift manifest already left it out.
 - Logs go through the shared redacting stderr handler (`logsafe.setup_logging`) instead of
   `logging.basicConfig`, and an unusable secret file at startup is a usage error, not a traceback.
 - Releases publish to PyPI through trusted publishing and create a GitHub release, on a pushed

@@ -2,8 +2,8 @@
 
 The most useful contribution right now is a **report from a real RomM**: try the tools against
 your library and [tell us what happened](https://github.com/SDNick484/mcp-server-romm/issues/new),
-with the RomM version. The tests run against recorded RomM 5.3.1 and 5.4.0 schemas and fake
-servers, not a live instance.
+with the RomM version. The tests run against recorded RomM 5.3.1 and 5.4.0 inventories, the 5.5.2
+OpenAPI document (the main fixture), and fake servers, not a live instance.
 
 ## Working on the code
 

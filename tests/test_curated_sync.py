@@ -371,6 +371,7 @@ async def test_save_status_by_title_with_one_match(romm):
     assert result.structured_content["latest_by_device"] == []
     search = next(seen for seen in romm.requests if seen.path == "/api/roms")
     assert search.query["search_term"] == ["quest"]
+    assert "with_filter_values" not in search.query
     assert_reads_only(romm.requests)
 
 
