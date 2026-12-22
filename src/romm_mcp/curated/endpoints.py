@@ -162,6 +162,18 @@ MANIFEST: dict[str, tuple[Endpoint, ...]] = {
         _e("GET", "/api/devices/{device_id}"),
         _e("POST", "/api/sync/devices/{device_id}/push-pull", ("tasks", "writes")),
     ),
+    # Play history (#40)
+    "play_history": (
+        _e(
+            "GET",
+            "/api/play-sessions",
+            params=("rom_id", "device_id", "start_after", "end_before", "limit", "offset"),
+        ),
+        _e("GET", "/api/devices"),
+        _e("GET", "/api/heartbeat"),
+        _e("GET", "/api/roms", params=(*_SYNC_SEARCH, "rom_ids")),
+        _e("GET", "/api/roms/{id}/simple"),
+    ),
 }
 
 

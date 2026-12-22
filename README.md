@@ -133,6 +133,7 @@ tool listing.
 | `devices` | Sync devices: sync mode, last seen, online, latest sync session; reads only (RomM exposes no pending conflicts) |
 | `save_status` | One game's saves for the token's user, latest per uploading device and per slot; reads only |
 | `device_sync` | Ask RomM to push-pull one `push_pull` device now and report its answer; requires `ROMM_ALLOW_SYNC` Sync when a game stops: [docs/SYNC-ON-STOP.md](docs/SYNC-ON-STOP.md) |
+| `play_history` | What was played, on which device, and for how long, from RomM's play sessions: names, minutes, and the page's totals; reads only |
 | `romm_api_list` | Search all HTTP operations, scopes, required switches, and enabled status |
 | `romm_api_describe` | Inspect one operation and resolve component schemas on demand |
 | `romm_api_read` | Invoke an enabled HTTP read by its discovered operation ID |
@@ -387,6 +388,7 @@ Minimum scopes per feature (RomM 5.4 names):
 | Library scan and task status (`scan_platform`, `task_status`) | `tasks.run` and `platforms.read` |
 | Devices and saves (`devices`, `save_status`) | `devices.read` and `assets.read` |
 | Device push-pull sync (`device_sync`) | `devices.write`, plus the two rows above it |
+| Play history (`play_history`) | `roms.user.read` and `roms.read` for the token's own device; `devices.read` for another device's sessions or all of them |
 | Library health (`library_health`) | `firmware.read` |
 | User lookup (only if used) | `users.read` |
 | Creating a client token, or notification writes in 5.4 | `me.write` (bootstrap identity only) |

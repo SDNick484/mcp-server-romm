@@ -14,6 +14,10 @@ PyPI as `mcp-server-romm` yet.
   `collection_games` pages the games of a collection of any kind, by name or ID, in `search_roms`' compact rows,
   refusing an ambiguous name with the candidates and their kinds. `collection_add_games` and
   `collection_remove_games` still refuse smart and virtual collections.
+- Curated `play_history` (`src/romm_mcp/curated/play.py`): what was played, on which device, and for
+  how long, from RomM's play sessions. Filters by game, device, and an ISO 8601 `since`/`until`; returns
+  game, platform, device, start, end, and minutes per row, with the page's total and minutes per game,
+  bounded at 100 rows with `next_offset`. Reads only.
 - `docs/SYNC-ON-STOP.md`: the decision on syncing when a game stops (a Home Assistant automation
   calling `device_sync`, not an MQTT subscriber here), with the service-token tier cost and a
   generic example.
