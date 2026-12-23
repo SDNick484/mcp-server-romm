@@ -2,10 +2,12 @@
 
 This project is built on [sharkusmanch/romm-mcp](https://github.com/sharkusmanch/romm-mcp), imported
 at its version 0.3.0 with its full history (see [docs/UPSTREAM.md](docs/UPSTREAM.md)). Upstream's
-own releases are on its repository; this file starts at the import. Nothing has been published to
-PyPI as `mcp-server-romm` yet.
+own releases are on its repository; this file starts at the import. 0.4.0 is the first release
+published to PyPI as `mcp-server-romm`.
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-22
 
 ### Added
 
