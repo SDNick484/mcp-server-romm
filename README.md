@@ -15,14 +15,20 @@ and [mcp-server-batocera](https://github.com/SDNick484/mcp-server-batocera), wit
 conventions, sharing code with them through
 [mcp-server-shared](https://github.com/SDNick484/mcp-server-shared).
 
-**Status:** not yet published to PyPI. Tested against recorded RomM 5.3.1, 5.4.0, and 5.5.2 schemas
+**Status:** on PyPI as `mcp-server-romm`. Tested against recorded RomM 5.3.1, 5.4.0, and 5.5.2 schemas
 (5.5.2 as its full OpenAPI document) and fake servers, not a live instance. HTTP runs behind
 Cloudflare Access like the siblings', and secrets can come from files and are redacted from results
 and logs, and the OpenRC service layout is in `deploy/` ([Run it as a service](#run-it-as-a-service-alpine-openrc)).
 
 ## Install
 
-Python 3.12 or newer and [uv](https://docs.astral.sh/uv/):
+Python 3.12 or newer. From PyPI:
+
+```sh
+pip install mcp-server-romm        # or run it without installing: uvx mcp-server-romm
+```
+
+From source, with [uv](https://docs.astral.sh/uv/):
 
 ```sh
 git clone https://github.com/SDNick484/mcp-server-romm.git && cd mcp-server-romm
