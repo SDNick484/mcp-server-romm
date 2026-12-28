@@ -19,14 +19,14 @@ classifiers = [
     "Topic :: Games/Entertainment",
 ]
 dependencies = [
-    "mcp>=2.3,<3",
+    "mcp>=2.4,<3",
     "httpx>=0.28.1,<1",
     "jsonschema>=4.23,<5",
     "referencing>=0.36,<1",
     "pydantic>=2.11,<3",
     "uvicorn>=0.35,<1",
     "python-socketio[asyncio-client]>=5.14,<6",
-    "pyjwt[crypto]>=2.10,<3",  # verifying Cloudflare Access assertions (shared remote.py)
+    "pyjwt[crypto]>=2.15,<3",  # verifying Cloudflare Access assertions (shared remote.py)
 ]
 
 [project.urls]

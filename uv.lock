@@ -1115,9 +1115,9 @@ dev = [
 requires-dist = [
     { name = "httpx", specifier = ">=0.28.1,<1" },
     { name = "jsonschema", specifier = ">=4.23,<5" },
-    { name = "mcp", specifier = ">=2.3,<3" },
+    { name = "mcp", specifier = ">=2.4,<3" },
     { name = "pydantic", specifier = ">=2.11,<3" },
-    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10,<3" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15,<3" },
     { name = "python-socketio", extras = ["asyncio-client"], specifier = ">=5.14,<6" },
     { name = "referencing", specifier = ">=0.36,<1" },
     { name = "uvicorn", specifier = ">=0.35,<1" },
