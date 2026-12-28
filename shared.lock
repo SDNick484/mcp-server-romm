@@ -4,6 +4,6 @@
 # present, is the tag on that commit: a label only, the commit is the pin. An
 # optional `exclude = ["remote"]` names shared modules this repo doesn't take.
 repo = "SDNick484/mcp-server-shared"
-commit = "ab33d3fa78aadd8a7c1dff578ba5e04738602c4b"
+commit = "e5ab6dd1a86ac23096ace7d65315b0fc3d5a11f5"
 package = "romm_mcp"
 exclude = ["ratelimit", "registry", "lookup", "tools", "feedback"]
